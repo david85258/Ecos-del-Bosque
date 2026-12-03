@@ -1,24 +1,26 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-[RequireComponent(typeof(Animator))]
+[RequireComponent(typeof(Animator), typeof(Collider))]
 public class Gato : MonoBehaviour
 {
     private static readonly int Dance = Animator.StringToHash("Dance");
-    private static readonly int DanceFull = Animator.StringToHash("DanceFull");
+    private static readonly int DanceFull = Animator.StringToHash("FullDance");
     private static readonly int Stop = Animator.StringToHash("Stop");
-    [SerializeField] private Collider triggerCollider;
-    [SerializeField] private GameObject avisoInteractuar;
+    private Collider triggerCollider;
     private Animator animator;
-    
+    private GameObject avisoInteractuar;
+
     private bool jugadorDentro;
 
     private int contadorAcaricias;
     
     void Start()
     {
+        avisoInteractuar = Utils.Instance.avisoInteractuar;
         avisoInteractuar.SetActive(false);
         animator = GetComponent<Animator>();
+        triggerCollider = GetComponent<Collider>();
     }
 
     // Update is called once per frame
