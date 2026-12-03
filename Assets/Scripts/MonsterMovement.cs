@@ -26,6 +26,12 @@ public class MonsterMovement : MonoBehaviour
     [SerializeField] private float arrivalThreshold = 0.8f;
     [SerializeField] private float waitTimeAtPoint = 1.5f;
 
+    [Header("Aparicion")]
+    [Tooltip("Distancia minima (m) al punto donde aparece el jugador. Si no hay sitio tan lejos, aparece lo mas lejos posible.")]
+    [SerializeField] private float distanciaMinimaJugador = 100f;
+    [Tooltip("Sitios al azar que se prueban antes de rendirse.")]
+    [SerializeField, Min(1)] private int intentosAparicion = 300;
+
     private NavMeshAgent agent;
     private Vector3 originPosition;
     private float waitTimer;
@@ -58,24 +64,78 @@ public class MonsterMovement : MonoBehaviour
 
     private void HandleTerrenoGenerado()
     {
+        // El agente se apaga mientras se rehace el NavMesh y se mueve el monstruo.
+        agent.enabled = false;
+        navMeshReady = false;
+
         if (navMeshSurface != null)
             navMeshSurface.BuildNavMesh();
 
-        if (generadorTerreno != null && generadorTerreno.Terreno != null)
-            transform.position = generadorTerreno.EnSuelo(transform.position);
+        if (!BuscarPuntoAparicion(out Vector3 punto))
+        {
+            Debug.LogWarning("MonsterMovement: no hay NavMesh donde poner al monstruo. " +
+                             "Revisa que el NavMeshSurface este asignado.", this);
+            return;
+        }
 
+        // Primero se coloca encima del NavMesh y despues se enciende el agente.
+        transform.position = punto;
         agent.enabled = true;
 
-        if (agent.isOnNavMesh)
+        if (!agent.isOnNavMesh)
+            return;
+
+        originPosition = punto;
+        isWaiting = false;
+        navMeshReady = true;
+        SetNewWanderDestination();
+    }
+
+    /// <summary>Busca un sitio del NavMesh encima de la meseta, fuera de los claros
+    /// y lo mas lejos posible del punto donde aparece el jugador.</summary>
+    private bool BuscarPuntoAparicion(out Vector3 punto)
+    {
+        punto = transform.position;
+        float mejorDistancia = -1f;
+
+        if (generadorTerreno != null && generadorTerreno.Generado && generadorTerreno.Terreno != null)
         {
-            originPosition = transform.position;
-            navMeshReady = true;
-            SetNewWanderDestination();
+            Vector3 origen = generadorTerreno.Terreno.transform.position;
+            float tamano = generadorTerreno.Tamano;
+            Vector3 inicio = generadorTerreno.PuntoInicio;
+
+            for (int i = 0; i < intentosAparicion; i++)
+            {
+                Vector3 p = generadorTerreno.EnSuelo(origen + new Vector3(Random.value * tamano, 0f, Random.value * tamano));
+                if (!generadorTerreno.EsZonaLibre(p))
+                    continue;
+
+                if (!NavMesh.SamplePosition(p, out NavMeshHit hit, 2f, NavMesh.AllAreas))
+                    continue;
+
+                float distancia = Vector2.Distance(new Vector2(hit.position.x, hit.position.z),
+                                                   new Vector2(inicio.x, inicio.z));
+                if (distancia > mejorDistancia)
+                {
+                    mejorDistancia = distancia;
+                    punto = hit.position;
+                }
+                if (distancia >= distanciaMinimaJugador)
+                    break;
+            }
         }
-        else
+
+        if (mejorDistancia >= 0f)
+            return true;
+
+        // Sin generador (o sin sitio libre): usar donde este puesto en la escena.
+        if (NavMesh.SamplePosition(transform.position, out NavMeshHit cerca, 5f, NavMesh.AllAreas))
         {
-            navMeshReady = false;
+            punto = cerca.position;
+            return true;
         }
+
+        return false;
     }
 
     void Update()
@@ -165,14 +225,36 @@ public class MonsterMovement : MonoBehaviour
         }
     }
 
+    private bool HayMapa => generadorTerreno != null && generadorTerreno.Generado && generadorTerreno.Terreno != null;
+
+    /// <summary>Con generador: un punto al azar de todo el mapa (encima de la meseta).
+    /// Sin generador: un punto dentro de wanderRadius alrededor de donde aparecio.</summary>
     private void SetNewWanderDestination()
     {
-        for (int i = 0; i < 10; i++)
+        for (int i = 0; i < 30; i++)
         {
-            Vector3 randomDirection = Random.insideUnitSphere * wanderRadius;
-            randomDirection += originPosition;
+            Vector3 punto;
+            float radioMuestreo;
 
-            if (NavMesh.SamplePosition(randomDirection, out NavMeshHit hit, wanderRadius, NavMesh.AllAreas))
+            if (HayMapa)
+            {
+                Vector3 origen = generadorTerreno.Terreno.transform.position;
+                float tamano = generadorTerreno.Tamano;
+                punto = generadorTerreno.EnSuelo(origen + new Vector3(Random.value * tamano, 0f, Random.value * tamano));
+
+                // Fuera de la meseta (pared o fondo del acantilado) no se puede llegar.
+                if (!generadorTerreno.EnMeseta(punto))
+                    continue;
+
+                radioMuestreo = 5f;
+            }
+            else
+            {
+                punto = originPosition + Random.insideUnitSphere * wanderRadius;
+                radioMuestreo = wanderRadius;
+            }
+
+            if (NavMesh.SamplePosition(punto, out NavMeshHit hit, radioMuestreo, NavMesh.AllAreas))
             {
                 agent.SetDestination(hit.position);
                 return;
@@ -186,7 +268,16 @@ public class MonsterMovement : MonoBehaviour
         Gizmos.DrawWireSphere(transform.position, detectionRange);
 
         Gizmos.color = Color.yellow;
-        Vector3 center = Application.isPlaying ? originPosition : transform.position;
-        Gizmos.DrawWireSphere(center, wanderRadius);
+        if (HayMapa)
+        {
+            float tamano = generadorTerreno.Tamano;
+            Vector3 centroMapa = generadorTerreno.Terreno.transform.position + new Vector3(tamano * 0.5f, 0f, tamano * 0.5f);
+            Gizmos.DrawWireCube(centroMapa, new Vector3(tamano, 0f, tamano));
+        }
+        else
+        {
+            Vector3 center = Application.isPlaying ? originPosition : transform.position;
+            Gizmos.DrawWireSphere(center, wanderRadius);
+        }
     }
 }
