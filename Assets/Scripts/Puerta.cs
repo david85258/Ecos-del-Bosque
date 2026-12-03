@@ -7,8 +7,7 @@ public class Puerta : MonoBehaviour
     [Header("Destino")]
     [SerializeField] private string escenaDestino;
 
-    [Header("Interaccion")]
-    [SerializeField] private GameObject avisoInteractuar;
+    private GameObject avisoInteractuar;
 
     private bool jugadorDentro;
 
@@ -22,6 +21,7 @@ public class Puerta : MonoBehaviour
 
     void Start()
     {
+        avisoInteractuar = Utils.Instance.avisoInteractuar;
         if (avisoInteractuar)
             avisoInteractuar.SetActive(false);
     }

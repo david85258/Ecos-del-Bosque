@@ -76,7 +76,8 @@ public class GeneradorArboles : GeneradorSobreTerreno
     [Tooltip("A partir de esta distancia se usan billboards (solo arboles SpeedTree).")]
     [SerializeField] private float distanciaBillboard = 120f;
     [SerializeField] private int maximoArbolesCompletos = 2000;
-    [Tooltip("Anadir un collider al tronco de los modelos que no lo traigan (usa el radio de cada modelo).")]
+    [Tooltip("Crear un collider (capsula) en el tronco de cada arbol. Usa el radio/altura de cada modelo, " +
+             "o el CapsuleCollider de la raiz del modelo si lo trae.")]
     [SerializeField] private bool colisiones = true;
 
     // ---------------------------------------------------------------- Resultados
@@ -85,7 +86,15 @@ public class GeneradorArboles : GeneradorSobreTerreno
     public string GrupoElegido { get; private set; }
 
     private const string NombreTemporales = "__ArbolesTemporales";
+    private const string NombreColisiones = "Colisiones Arboles";
     private GameObject contenedorTemporales;
+    private GameObject contenedorColisiones;
+
+    private struct Tronco
+    {
+        public Vector3 posicion;
+        public float radio, altura, centroY;
+    }
 
     public override int Orden => 0;
 
@@ -161,6 +170,7 @@ public class GeneradorArboles : GeneradorSobreTerreno
         Vector3 origen = terreno.transform.position;
         int celdas = Mathf.CeilToInt(tamano / separacion);
         var instancias = new List<TreeInstance>(celdas * celdas / 2);
+        var troncos = new List<Tronco>(colisiones ? celdas * celdas / 2 : 0);
 
         for (int cz = 0; cz < celdas; cz++)
         {
@@ -199,13 +209,24 @@ public class GeneradorArboles : GeneradorSobreTerreno
 
                 float escala = Mathf.Lerp(modelo.escala.x, modelo.escala.y, azarEscala);
                 float ancho = escala * Mathf.Lerp(0.9f, 1.1f, azarAncho);
-                float y = (generador.AlturaEn(posicion) - origen.y - hundimiento * escala) / datos.size.y;
+                float y = Mathf.Max(0f, (generador.AlturaEn(posicion) - origen.y - hundimiento * escala) / datos.size.y);
                 float tono = 1f - azarColor * variacionColor;
+
+                if (colisiones && DatosTronco(modelo, out float radio, out float altura, out float centroY))
+                {
+                    troncos.Add(new Tronco
+                    {
+                        posicion = origen + new Vector3(wx, y * datos.size.y, wz),
+                        radio = radio * ancho,
+                        altura = altura * escala,
+                        centroY = centroY * escala
+                    });
+                }
 
                 instancias.Add(new TreeInstance
                 {
                     prototypeIndex = prototipo,
-                    position = new Vector3(wx / tamano, Mathf.Max(0f, y), wz / tamano),
+                    position = new Vector3(wx / tamano, y, wz / tamano),
                     heightScale = escala,
                     widthScale = ancho,
                     rotation = azarRotacion * Mathf.PI * 2f,
@@ -217,6 +238,10 @@ public class GeneradorArboles : GeneradorSobreTerreno
 
         datos.SetTreeInstances(instancias.ToArray(), false);
         ArbolesColocados = instancias.Count;
+
+        BorrarColisionesHuerfanas(terreno);
+        if (colisiones)
+            CrearColisiones(terreno, troncos);
 
         terreno.treeDistance = distanciaDibujado;
         terreno.treeBillboardDistance = distanciaBillboard;
@@ -274,20 +299,19 @@ public class GeneradorArboles : GeneradorSobreTerreno
     // ================================================================ Modelos
 
     /// <summary>
-    /// El Terrain solo acepta arboles con un MeshRenderer o un LODGroup en la raiz, y los colliders
-    /// de arbol solo si hay un CapsuleCollider en la raiz. Los .glb importados suelen tener la malla
-    /// en un hijo, asi que se crea una copia oculta con un LODGroup (y el collider) en la raiz.
+    /// El Terrain solo acepta arboles con un MeshRenderer o un LODGroup en la raiz. Los .glb importados
+    /// suelen tener la malla en un hijo, asi que se crea una copia oculta con un LODGroup en la raiz.
     /// Se usa siempre LODGroup porque sin el Unity exige el shader Nature/Soft Occlusion.
     /// Las mallas y materiales se comparten con el original.
+    /// (Las colisiones no se dejan al Terrain: sus tree colliders no se crean para arboles anadidos
+    /// por codigo, asi que se generan aparte en CrearColisiones.)
     /// </summary>
     private GameObject PrepararModelo(ModeloArbol m)
     {
         GameObject original = m.modelo;
-        bool lodEnRaiz = original.GetComponent<LODGroup>();
-        bool necesitaCollider = colisiones && m.radioTronco > 0f && !original.GetComponent<CapsuleCollider>();
 
         // Con LODGroup en la raiz el Terrain no pide el shader Nature/Soft Occlusion (que en URP no aplica).
-        if (lodEnRaiz && !necesitaCollider)
+        if (original.GetComponent<LODGroup>())
             return original;
 
         if (!contenedorTemporales)
@@ -301,22 +325,70 @@ public class GeneradorArboles : GeneradorSobreTerreno
         copia.hideFlags = HideFlags.HideAndDontSave;
         copia.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
 
-        if (!lodEnRaiz)
-        {
-            var lod = copia.AddComponent<LODGroup>();
-            lod.SetLODs(new[] { new LOD(0.01f, copia.GetComponentsInChildren<Renderer>(true)) });
-            lod.RecalculateBounds();
-        }
-
-        if (necesitaCollider)
-        {
-            var capsula = copia.AddComponent<CapsuleCollider>();
-            capsula.radius = m.radioTronco;
-            capsula.height = Mathf.Max(m.alturaTronco, m.radioTronco * 2f);
-            capsula.center = new Vector3(0f, capsula.height * 0.5f, 0f);
-        }
+        var lod = copia.AddComponent<LODGroup>();
+        lod.SetLODs(new[] { new LOD(0.01f, copia.GetComponentsInChildren<Renderer>(true)) });
+        lod.RecalculateBounds();
 
         return copia;
+    }
+
+    // ================================================================ Colisiones
+
+    /// <summary>Capsula del tronco (sin escalar): la del CapsuleCollider de la raiz del modelo si lo trae,
+    /// o la de radioTronco/alturaTronco. False si el modelo no debe tener collider.</summary>
+    private static bool DatosTronco(ModeloArbol m, out float radio, out float altura, out float centroY)
+    {
+        var propia = m.modelo.GetComponent<CapsuleCollider>();
+        if (propia)
+        {
+            radio = propia.radius;
+            altura = Mathf.Max(propia.height, propia.radius * 2f);
+            centroY = propia.center.y;
+            return radio > 0f;
+        }
+
+        radio = m.radioTronco;
+        altura = Mathf.Max(m.alturaTronco, m.radioTronco * 2f);
+        centroY = altura * 0.5f;
+        return radio > 0f;
+    }
+
+    /// <summary>Crea un objeto con un CapsuleCollider por tronco, hijo del terreno.
+    /// Sin Rigidbody: son colliders estaticos.</summary>
+    private void CrearColisiones(Terrain terreno, List<Tronco> troncos)
+    {
+        // En el editor (preview) no se guardan en la escena.
+        HideFlags flags = Application.isPlaying ? HideFlags.None : HideFlags.DontSave | HideFlags.NotEditable;
+        int capa = terreno.gameObject.layer;
+
+        contenedorColisiones = new GameObject(NombreColisiones) { hideFlags = flags, layer = capa };
+        contenedorColisiones.transform.SetParent(terreno.transform, false);
+
+        foreach (Tronco t in troncos)
+        {
+            var go = new GameObject("Tronco") { hideFlags = flags, layer = capa };
+            go.transform.SetParent(contenedorColisiones.transform, false);
+            go.transform.position = t.posicion;
+
+            var capsula = go.AddComponent<CapsuleCollider>();
+            capsula.radius = t.radio;
+            capsula.height = Mathf.Max(t.altura, t.radio * 2f);
+            capsula.center = new Vector3(0f, t.centroY, 0f);
+        }
+    }
+
+    /// <summary>Borra contenedores de colisiones que se hayan quedado sin referencia (por ejemplo tras recompilar).</summary>
+    private static void BorrarColisionesHuerfanas(Terrain terreno)
+    {
+        for (int i = terreno.transform.childCount - 1; i >= 0; i--)
+        {
+            GameObject hijo = terreno.transform.GetChild(i).gameObject;
+            if (hijo.name != NombreColisiones)
+                continue;
+
+            if (Application.isPlaying) Destroy(hijo);
+            else DestroyImmediate(hijo);
+        }
     }
 
     /// <summary>True si el modelo se puede usar como arbol (tiene alguna malla).</summary>
@@ -327,12 +399,18 @@ public class GeneradorArboles : GeneradorSobreTerreno
 
     public override void Limpiar()
     {
-        if (!contenedorTemporales)
-            return;
+        Destruir(ref contenedorTemporales);
+        Destruir(ref contenedorColisiones);
+    }
 
-        if (Application.isPlaying) Destroy(contenedorTemporales);
-        else DestroyImmediate(contenedorTemporales);
-        contenedorTemporales = null;
+    private static void Destruir(ref GameObject go)
+    {
+        if (go)
+        {
+            if (Application.isPlaying) Destroy(go);
+            else DestroyImmediate(go);
+        }
+        go = null;
     }
 
     /// <summary>Borra copias temporales que se hayan quedado huerfanas (por ejemplo tras recompilar).</summary>

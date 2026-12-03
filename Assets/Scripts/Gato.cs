@@ -1,24 +1,26 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-[RequireComponent(typeof(Animator))]
+[RequireComponent(typeof(Animator), typeof(Collider))]
 public class Gato : MonoBehaviour
 {
     private static readonly int Dance = Animator.StringToHash("Dance");
-    private static readonly int DanceFull = Animator.StringToHash("DanceFull");
+    private static readonly int DanceFull = Animator.StringToHash("FullDance");
     private static readonly int Stop = Animator.StringToHash("Stop");
-    [SerializeField] private Collider triggerCollider;
-    [SerializeField] private GameObject avisoInteractuar;
+    private Collider triggerCollider;
     private Animator animator;
-    
+    private GameObject avisoInteractuar;
+
     private bool jugadorDentro;
 
     private int contadorAcaricias;
     
     void Start()
     {
+        avisoInteractuar = Utils.Instance.avisoInteractuar;
         avisoInteractuar.SetActive(false);
         animator = GetComponent<Animator>();
+        triggerCollider = GetComponent<Collider>();
     }
 
     // Update is called once per frame
@@ -40,17 +42,29 @@ public class Gato : MonoBehaviour
             animator.SetTrigger(Dance);
             //runs in 3s
             Invoke("StopAnim", 2f);
+            avisoInteractuar.SetActive(false);
         }
         else
         {
             contadorAcaricias = -1;
             animator.SetTrigger(DanceFull);
+            Invoke("KillMyself", 5f);
+            avisoInteractuar.SetActive(false);
         }
     }
     
     private void StopAnim()
     {
         animator.SetTrigger(Stop);
+        if (jugadorDentro)
+        {
+            avisoInteractuar.SetActive(true);
+        }
+    }
+
+    private void KillMyself()
+    {
+        Destroy(gameObject);
     }
 
     private void OnTriggerEnter(Collider other)
