@@ -832,6 +832,16 @@ MonoBehaviour:
     hundimiento: 0.05
     rotacionAleatoria: 1
     colisiones: 1
+  - nombre: Fogata
+    activo: 1
+    modelo: {fileID: 9120161823671676536, guid: c48ce8497811a9c46a8435860d5eea28, type: 3}
+    cantidad: 5
+    radio: 0
+    claro: 1
+    distanciaMinimaJugador: 100
+    hundimiento: 0.05
+    rotacionAleatoria: 1
+    colisiones: 1
   pendienteMaxima: 20
   separacionMinima: 15
   margenAplanado: 2
