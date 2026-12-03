@@ -42,17 +42,29 @@ public class Gato : MonoBehaviour
             animator.SetTrigger(Dance);
             //runs in 3s
             Invoke("StopAnim", 2f);
+            avisoInteractuar.SetActive(false);
         }
         else
         {
             contadorAcaricias = -1;
             animator.SetTrigger(DanceFull);
+            Invoke("KillMyself", 5f);
+            avisoInteractuar.SetActive(false);
         }
     }
     
     private void StopAnim()
     {
         animator.SetTrigger(Stop);
+        if (jugadorDentro)
+        {
+            avisoInteractuar.SetActive(true);
+        }
+    }
+
+    private void KillMyself()
+    {
+        Destroy(gameObject);
     }
 
     private void OnTriggerEnter(Collider other)
