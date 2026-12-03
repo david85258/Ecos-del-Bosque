@@ -33,7 +33,7 @@ public class GeneradorEstructuras : GeneradorSobreTerreno
         [Tooltip("Hundir un poco el modelo (m) para que no se vea flotando.")]
         public float hundimiento = 0.05f;
         public bool rotacionAleatoria = true;
-        [Tooltip("Si el modelo no trae ningun collider, anadir un MeshCollider a cada una de sus mallas.")]
+        [Tooltip("Si el modelo no trae ningun collider solido (los triggers y los desactivados no cuentan), anadir un MeshCollider a cada una de sus mallas.")]
         public bool colisiones = true;
     }
 
@@ -207,12 +207,16 @@ public class GeneradorEstructuras : GeneradorSobreTerreno
 
     private static void AnadirColisiones(GameObject obj)
     {
-        if (obj.GetComponentInChildren<Collider>())
-            return;
+        // Solo cuentan los colliders que frenan al jugador: los triggers (zonas de deteccion)
+        // y los desactivados no. (GetComponentsInChildren tambien devuelve componentes desactivados.)
+        foreach (Collider c in obj.GetComponentsInChildren<Collider>())
+            if (c.enabled && !c.isTrigger)
+                return;
 
         foreach (MeshFilter malla in obj.GetComponentsInChildren<MeshFilter>())
         {
-            if (malla.sharedMesh)
+            // No tocar objetos que ya tienen su propio collider (aunque sea trigger o este desactivado).
+            if (malla.sharedMesh && !malla.GetComponent<Collider>())
                 malla.gameObject.AddComponent<MeshCollider>().sharedMesh = malla.sharedMesh;
         }
     }
