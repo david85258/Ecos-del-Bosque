@@ -48,6 +48,7 @@ public class PlayerMovement : MonoBehaviour
     {
         Vector2 input = Vector2.zero;
         bool jumpPressed = false;
+        float speedfinal = speed;
 
         if (Keyboard.current != null)
         {
@@ -55,6 +56,7 @@ public class PlayerMovement : MonoBehaviour
             if (Keyboard.current.sKey.isPressed) input.y -= 1;
             if (Keyboard.current.dKey.isPressed) input.x += 1;
             if (Keyboard.current.aKey.isPressed) input.x -= 1;
+            if (Keyboard.current.shiftKey.isPressed) speedfinal = speedfinal * 2;
 
             input = input.normalized;
             jumpPressed = Keyboard.current.spaceKey.wasPressedThisFrame;
@@ -70,7 +72,7 @@ public class PlayerMovement : MonoBehaviour
 
         verticalVelocity += gravity * Time.deltaTime;
 
-        Vector3 move = (transform.right * input.x + transform.forward * input.y) * speed;
+        Vector3 move = (transform.right * input.x + transform.forward * input.y) * speedfinal;
         move.y = verticalVelocity;
 
         controller.Move(move * Time.deltaTime);
