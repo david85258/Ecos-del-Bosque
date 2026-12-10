@@ -877,7 +877,7 @@ MonoBehaviour:
   estructuras:
   - nombre: Casa
     activo: 1
-    modelo: {fileID: 8771091787928289351, guid: eef9e4381ea542c4ea3689c22f6e19c9, type: 3}
+    modelo: {fileID: 870871321087198402, guid: d00e03c7eea70e54e95ece5f6ad57b3c, type: 3}
     cantidad: 1
     radio: 0
     claro: 8
@@ -1176,7 +1176,11 @@ MonoBehaviour:
   iconoUI: {fileID: 78722712}
   textoCantidad: {fileID: 1339057595}
   resolucionIcono: 256
-  velocidadGiroIcono: 45
+  rotacionIcono: {x: 0, y: 0, z: 30}
+  tamanoEnIcono: 0.85
+  anguloBalanceo: 25
+  velocidadBalanceo: 1.5
+  brilloLuz: 2
 --- !u!1 &1339057593
 GameObject:
   m_ObjectHideFlags: 0
