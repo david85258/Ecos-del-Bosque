@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -7,7 +8,14 @@ public class Puerta : MonoBehaviour
     [Header("Destino")]
     [SerializeField] private string escenaDestino;
 
+    [Header("Llave")]
+    [SerializeField] private string llaveNecesaria = "Llave";
+    [SerializeField] private string mensajeSinLlave = "Necesitas una llave";
+
     private GameObject avisoInteractuar;
+    private TMP_Text textoAviso;
+    private string textoOriginal;
+    private IconoObjeto objetoJugador;
 
     private bool jugadorDentro;
 
@@ -23,7 +31,12 @@ public class Puerta : MonoBehaviour
     {
         avisoInteractuar = Utils.Instance.avisoInteractuar;
         if (avisoInteractuar)
+        {
             avisoInteractuar.SetActive(false);
+            textoAviso = avisoInteractuar.GetComponentInChildren<TMP_Text>(true);
+            if (textoAviso)
+                textoOriginal = textoAviso.text;
+        }
     }
 
     void Update()
@@ -37,6 +50,13 @@ public class Puerta : MonoBehaviour
 
     private void Interactuar()
     {
+        if (!TieneLlave())
+        {
+            if (textoAviso)
+                textoAviso.text = mensajeSinLlave;
+            return;
+        }
+
         if (string.IsNullOrEmpty(escenaDestino))
         {
             Debug.LogWarning($"La puerta '{name}' no tiene escena destino asignada.", this);
@@ -44,6 +64,15 @@ public class Puerta : MonoBehaviour
         }
 
         CambiarEscena.Cambiar(escenaDestino);
+        objetoJugador.Quitar();
+    }
+
+    private bool TieneLlave()
+    {
+        if (string.IsNullOrEmpty(llaveNecesaria))
+            return true;
+
+        return objetoJugador && objetoJugador.NombreObjeto == llaveNecesaria && objetoJugador.Cantidad > 0;
     }
 
     private void OnTriggerEnter(Collider other)
@@ -52,6 +81,7 @@ public class Puerta : MonoBehaviour
             return;
 
         jugadorDentro = true;
+        objetoJugador = other.GetComponent<IconoObjeto>();
 
         if (avisoInteractuar)
             avisoInteractuar.SetActive(true);
@@ -63,6 +93,9 @@ public class Puerta : MonoBehaviour
             return;
 
         jugadorDentro = false;
+
+        if (textoAviso)
+            textoAviso.text = textoOriginal;
 
         if (avisoInteractuar)
             avisoInteractuar.SetActive(false);

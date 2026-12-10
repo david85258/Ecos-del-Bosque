@@ -4,6 +4,7 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(Animator), typeof(Collider))]
 public class Gato : MonoBehaviour
 {
+    [SerializeField] private GameObject llave;
     private static readonly int Dance = Animator.StringToHash("Dance");
     private static readonly int DanceFull = Animator.StringToHash("FullDance");
     private static readonly int Stop = Animator.StringToHash("Stop");
@@ -17,6 +18,7 @@ public class Gato : MonoBehaviour
     
     void Start()
     {
+        llave.SetActive(false);
         avisoInteractuar = Utils.Instance.avisoInteractuar;
         avisoInteractuar.SetActive(false);
         animator = GetComponent<Animator>();
@@ -64,6 +66,7 @@ public class Gato : MonoBehaviour
 
     private void KillMyself()
     {
+        llave.SetActive(true);
         Destroy(gameObject);
     }
 
