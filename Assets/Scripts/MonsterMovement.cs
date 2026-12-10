@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.SceneManagement;
 using Unity.AI.Navigation;
 
 [RequireComponent(typeof(NavMeshAgent))]
@@ -12,6 +13,7 @@ public class MonsterMovement : MonoBehaviour
     [Header("Objetivo y Deteccion")]
     [SerializeField] private Transform player;
     [SerializeField] private float detectionRange = 12f;
+    [SerializeField] private float killRange = 1.6f;
 
     [Header("Linterna")]
     [SerializeField] private Light flashlight;
@@ -37,6 +39,7 @@ public class MonsterMovement : MonoBehaviour
     private float waitTimer;
     private bool isWaiting;
     private bool navMeshReady;
+    private bool haMuerto;
 
     void Awake()
     {
@@ -67,6 +70,7 @@ public class MonsterMovement : MonoBehaviour
         // El agente se apaga mientras se rehace el NavMesh y se mueve el monstruo.
         agent.enabled = false;
         navMeshReady = false;
+        haMuerto = false;
 
         if (navMeshSurface != null)
             navMeshSurface.BuildNavMesh();
@@ -140,7 +144,7 @@ public class MonsterMovement : MonoBehaviour
 
     void Update()
     {
-        if (!navMeshReady || !agent.enabled || !agent.isOnNavMesh)
+        if (haMuerto || !navMeshReady || !agent.enabled || !agent.isOnNavMesh)
             return;
 
         if (IsIlluminatedByFlashlight())
@@ -158,6 +162,16 @@ public class MonsterMovement : MonoBehaviour
         }
 
         float distanceToPlayer = Vector3.Distance(transform.position, player.position);
+
+        if (distanceToPlayer <= killRange)
+        {
+            haMuerto = true;
+            agent.isStopped = true;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            SceneManager.LoadScene("PantallaMuerte");
+            return;
+        }
 
         if (distanceToPlayer <= detectionRange)
         {

@@ -1635,8 +1635,8 @@ MonoBehaviour:
   obstacleMask:
     serializedVersion: 2
     m_Bits: 4294967295
-  wanderSpeed: 2.5
-  chaseSpeed: 5.5
+  wanderSpeed: 6
+  chaseSpeed: 12
   wanderRadius: 20
   arrivalThreshold: 0.8
   waitTimeAtPoint: 1.5
@@ -1652,8 +1652,8 @@ NavMeshAgent:
   m_Enabled: 1
   m_AgentTypeID: 0
   m_Radius: 5.31
-  m_Speed: 3.5
-  m_Acceleration: 8
+  m_Speed: 12
+  m_Acceleration: 25
   avoidancePriority: 50
   m_AngularSpeed: 120
   m_StoppingDistance: 0
