@@ -2,8 +2,9 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Va en el Player. Muestra en el Canvas el modelo 3D del objeto recogido
-// (balanceandose, en un RawImage) y la cantidad ("x1").
+// Va en el Player. Muestra en el Canvas una imagen del objeto recogido (en un RawImage)
+// y la cantidad ("x1"). La imagen se renderiza una sola vez al coger un objeto nuevo:
+// es una captura fija, asi que no cuesta nada cada frame.
 public class IconoObjeto : MonoBehaviour
 {
     [Header("Canvas")]
@@ -16,15 +17,12 @@ public class IconoObjeto : MonoBehaviour
     [SerializeField] private Vector3 rotacionIcono = new Vector3(0f, 0f, 30f);
     [Tooltip("1 = el modelo ocupa todo el icono.")]
     [SerializeField, Range(0.3f, 1f)] private float tamanoEnIcono = 0.85f;
-    [SerializeField] private float anguloBalanceo = 25f;
-    [SerializeField] private float velocidadBalanceo = 1.5f;
     [SerializeField] private float brilloLuz = 2f;
 
     // Lejos del mapa para que la camara del icono no vea nada mas
-    // (y la Main Camera, con far clip 1000, no lo vea a el).
+    // (y la Main Camera no vea la copia del objeto).
     private static readonly Vector3 PosicionPreview = new Vector3(0f, -5000f, 0f);
 
-    private Transform pivotePreview;
     private Camera camaraPreview;
     private Light luzPreview;
     private RenderTexture texturaPreview;
@@ -35,12 +33,6 @@ public class IconoObjeto : MonoBehaviour
     void Start()
     {
         Ocultar();
-    }
-
-    void Update()
-    {
-        if (pivotePreview)
-            pivotePreview.localRotation = Quaternion.Euler(0f, Mathf.Sin(Time.time * velocidadBalanceo) * anguloBalanceo, 0f);
     }
 
     public void Anadir(GameObject modelo, string nombre)
@@ -71,16 +63,6 @@ public class IconoObjeto : MonoBehaviour
     {
         NombreObjeto = null;
         Cantidad = 0;
-
-        if (pivotePreview)
-            Destroy(pivotePreview.gameObject);
-
-        if (camaraPreview)
-            camaraPreview.enabled = false;
-
-        if (luzPreview)
-            luzPreview.enabled = false;
-
         Ocultar();
     }
 
@@ -115,11 +97,8 @@ public class IconoObjeto : MonoBehaviour
         float radioVisible = Mathf.Max(limites.extents.x, limites.extents.y, 0.001f);
         float radioTotal = Mathf.Max(limites.extents.magnitude, 0.001f);
 
-        // Pivote en el centro del modelo para que se balancee sobre si mismo
-        pivotePreview = new GameObject("PreviewObjeto").transform;
-        pivotePreview.position = PosicionPreview;
+        // Centro del modelo en PosicionPreview
         copia.transform.position = PosicionPreview + (copia.transform.position - limites.center);
-        copia.transform.SetParent(pivotePreview, true);
 
         if (!camaraPreview)
             CrearCamaraPreview();
@@ -129,14 +108,22 @@ public class IconoObjeto : MonoBehaviour
         camaraPreview.transform.LookAt(PosicionPreview);
         camaraPreview.nearClipPlane = Mathf.Max(0.001f, distancia - radioTotal * 2f);
         camaraPreview.farClipPlane = distancia + radioTotal * 2f;
-        camaraPreview.enabled = true;
 
         // Luz propia, arriba a la izquierda de la camara (la escena es de noche)
         Vector3 posLuz = PosicionPreview + new Vector3(-distancia * 0.6f, distancia * 0.6f, -distancia);
         luzPreview.transform.position = posLuz;
         luzPreview.range = distancia * 4f;
         luzPreview.intensity = brilloLuz * (posLuz - PosicionPreview).sqrMagnitude;
+
+        // Captura unica: se renderiza ahora y la imagen queda fija en la RenderTexture.
+        // La camara (siempre apagada) y la luz no cuestan nada el resto del tiempo.
         luzPreview.enabled = true;
+        camaraPreview.Render();
+        luzPreview.enabled = false;
+
+        // Se desactiva ya porque Destroy no la quita hasta el final del frame
+        copia.SetActive(false);
+        Destroy(copia);
     }
 
     // Rotacion que deja el eje mas fino del modelo mirando a la camara (Z)
@@ -162,10 +149,11 @@ public class IconoObjeto : MonoBehaviour
         camaraPreview.backgroundColor = new Color(0f, 0f, 0f, 0f);
         camaraPreview.fieldOfView = 30f;
         camaraPreview.targetTexture = texturaPreview;
-
+        camaraPreview.enabled = false; // solo renderiza cuando se llama a Render()
         luzPreview = new GameObject("LuzIconoObjeto").AddComponent<Light>();
         luzPreview.type = LightType.Point;
         luzPreview.shadows = LightShadows.None;
+        luzPreview.enabled = false;
 
         iconoUI.texture = texturaPreview;
     }
