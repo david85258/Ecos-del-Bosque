@@ -27,6 +27,12 @@ public class PlayerMovement : MonoBehaviour
     [Tooltip("Suavizado del parametro Speed, para que no salte entre quieto, andar y correr.")]
     [SerializeField] private float suavizadoVelocidad = 0.1f;
 
+    [Header("Sonido")]
+    [SerializeField] private AudioClip sonidoPasos;
+    [SerializeField, Range(0f, 1f)] private float volumenPasos = 0.6f;
+    [Tooltip("Velocidad (pitch) de los pasos al correr; andando es 1.")]
+    [SerializeField] private float tonoPasosCorriendo = 1.5f;
+
     private static readonly int SpeedHash = Animator.StringToHash("Speed");
 
     private static readonly List<PlayerMovement> jugadores = new List<PlayerMovement>();
@@ -38,6 +44,9 @@ public class PlayerMovement : MonoBehaviour
     private float xRotation = 0f;
     private float verticalVelocity;
     private float mouseSensitivity;
+
+    private AudioSource fuentePasos;
+    private float ultimoEnSuelo;
 
     private GameObject avisoInteractuar;
     private TMP_Text textoAviso;
@@ -66,6 +75,14 @@ public class PlayerMovement : MonoBehaviour
         // el root motion de los clips, el modelo se iria separando del jugador.
         if (rubenAnimator != null)
             rubenAnimator.applyRootMotion = false;
+
+        // El jugador 2 es una copia del 1 hecha en runtime: si ya trae la fuente, se reutiliza.
+        fuentePasos = GetComponent<AudioSource>();
+        if (fuentePasos == null)
+            fuentePasos = Sonido.CrearFuente(gameObject, false);
+        fuentePasos.clip = sonidoPasos;
+        fuentePasos.loop = true;
+        fuentePasos.Stop();
     }
 
     void OnEnable()
@@ -77,6 +94,8 @@ public class PlayerMovement : MonoBehaviour
     void OnDisable()
     {
         jugadores.Remove(this);
+        if (fuentePasos != null)
+            fuentePasos.Pause();
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
     }
@@ -117,6 +136,37 @@ public class PlayerMovement : MonoBehaviour
         controller.Move(move * Time.deltaTime);
 
         ActualizarAnimacion();
+        ActualizarPasos(entrada.correr);
+    }
+
+    /// <summary>Los pasos suenan en bucle mientras se mueve por el suelo; corriendo, mas rapidos.</summary>
+    private void ActualizarPasos(bool corriendo)
+    {
+        if (fuentePasos == null || sonidoPasos == null)
+            return;
+
+        // isGrounded parpadea en las cuestas: se da un margen para que no se corte el sonido.
+        if (controller.isGrounded)
+            ultimoEnSuelo = Time.time;
+        bool enSuelo = Time.time - ultimoEnSuelo < 0.15f;
+
+        Vector3 velocidad = controller.velocity;
+        velocidad.y = 0f;
+        bool andando = enSuelo && velocidad.sqrMagnitude > 0.25f;
+
+        if (andando)
+        {
+            fuentePasos.volume = volumenPasos * Ajustes.GetVolumen();
+            fuentePasos.pitch = corriendo ? tonoPasosCorriendo : 1f;
+            if (!fuentePasos.isPlaying)
+                fuentePasos.UnPause();
+            if (!fuentePasos.isPlaying)
+                fuentePasos.Play();
+        }
+        else if (fuentePasos.isPlaying)
+        {
+            fuentePasos.Pause();
+        }
     }
 
     /// <summary>Speed = velocidad horizontal real / velocidad de andar:

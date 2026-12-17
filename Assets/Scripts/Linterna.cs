@@ -11,6 +11,8 @@ using UnityEngine.InputSystem;
 public class Linterna : MonoBehaviour
 {
     public GameObject luz;
+    [SerializeField] private AudioClip sonido;
+    [SerializeField, Range(0f, 1f)] private float volumen = 1f;
 
     private PlayerMovement jugador;
 
@@ -25,7 +27,10 @@ public class Linterna : MonoBehaviour
             return;
 
         if (PulsadoEsteFrame())
+        {
             luz.SetActive(!luz.activeSelf);
+            Sonido.Reproducir(sonido, transform.position, volumen);
+        }
     }
 
     private bool PulsadoEsteFrame()

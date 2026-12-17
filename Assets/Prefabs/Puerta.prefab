@@ -149,7 +149,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::NewMonoBehaviourScript
   escenaDestino: 
-  avisoInteractuar: {fileID: 0}
+  llaveNecesaria: Llave
+  mensajeSinLlave: Necesitas una llave
+  sonidoAbrir: {fileID: 8300000, guid: 3e4a141fe49f3604c99ef0f13b76eafd, type: 3}
+  volumen: 1
 --- !u!1001 &3604138738620086651
 PrefabInstance:
   m_ObjectHideFlags: 0

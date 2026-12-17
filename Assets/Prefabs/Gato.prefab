@@ -49,6 +49,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Gato
   llave: {fileID: 0}
+  sonidoAcariciar: {fileID: 8300000, guid: 913c0ddbbdda342418bb249662503e3c, type: 3}
+  sonidoBaileFinal: {fileID: 8300000, guid: 14abfc8b4dc22f5478bee9ee1e96b232, type: 3}
+  volumen: 1
 --- !u!95 &6737704590603747636
 Animator:
   serializedVersion: 7
