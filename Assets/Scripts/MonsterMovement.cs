@@ -11,11 +11,13 @@ public class MonsterMovement : MonoBehaviour
     [SerializeField] private NavMeshSurface navMeshSurface;
 
     [Header("Objetivo y Deteccion")]
+    [Tooltip("Solo se usa si no hay ningun PlayerMovement en la escena. Con jugadores, persigue al mas cercano.")]
     [SerializeField] private Transform player;
     [SerializeField] private float detectionRange = 12f;
     [SerializeField] private float killRange = 1.6f;
 
     [Header("Linterna")]
+    [Tooltip("Ademas de esta, le para la linterna de cualquier jugador (PlayerMovement.Linterna).")]
     [SerializeField] private Light flashlight;
     [SerializeField] private LayerMask obstacleMask = ~0;
 
@@ -54,6 +56,7 @@ public class MonsterMovement : MonoBehaviour
     private bool isWaiting;
     private bool navMeshReady;
     private bool haMuerto;
+    private Transform objetivo; // jugador al que persigue o ataca
 
     void Awake()
     {
@@ -191,13 +194,12 @@ public class MonsterMovement : MonoBehaviour
 
         agent.isStopped = false;
 
-        if (player == null)
+        objetivo = JugadorMasCercano(out float distanceToPlayer);
+        if (objetivo == null)
         {
             Wander();
             return;
         }
-
-        float distanceToPlayer = Vector3.Distance(transform.position, player.position);
 
         if (distanceToPlayer <= killRange)
         {
@@ -233,18 +235,47 @@ public class MonsterMovement : MonoBehaviour
         SceneManager.LoadScene("PantallaMuerte");
     }
 
+    /// <summary>Con dos jugadores, va a por el que tenga mas cerca.</summary>
+    private Transform JugadorMasCercano(out float distancia)
+    {
+        Transform cercano = null;
+        distancia = float.MaxValue;
+
+        var jugadores = PlayerMovement.Jugadores;
+        if (jugadores.Count == 0)
+        {
+            if (player != null)
+            {
+                cercano = player;
+                distancia = Vector3.Distance(transform.position, player.position);
+            }
+            return cercano;
+        }
+
+        foreach (PlayerMovement jugador in jugadores)
+        {
+            float d = Vector3.Distance(transform.position, jugador.transform.position);
+            if (d < distancia)
+            {
+                distancia = d;
+                cercano = jugador.transform;
+            }
+        }
+        return cercano;
+    }
+
     private void MirarAlJugador()
     {
-        if (player == null)
+        if (objetivo == null)
             return;
 
-        Vector3 direccion = player.position - transform.position;
+        Vector3 direccion = objetivo.position - transform.position;
         direccion.y = 0f;
         if (direccion.sqrMagnitude < 0.0001f)
             return;
 
-        Quaternion objetivo = Quaternion.LookRotation(direccion);
-        transform.rotation = Quaternion.RotateTowards(transform.rotation, objetivo, agent.angularSpeed * Time.deltaTime);
+        Quaternion rotacionObjetivo = Quaternion.LookRotation(direccion);
+        transform.rotation = Quaternion.RotateTowards(transform.rotation, rotacionObjetivo, agent.angularSpeed * Time.deltaTime);
     }
 
     private void ActualizarAnimacion()
@@ -257,6 +288,18 @@ public class MonsterMovement : MonoBehaviour
     }
 
     private bool IsIlluminatedByFlashlight()
+    {
+        if (IsIlluminatedBy(flashlight))
+            return true;
+
+        foreach (PlayerMovement jugador in PlayerMovement.Jugadores)
+            if (jugador.Linterna != flashlight && IsIlluminatedBy(jugador.Linterna))
+                return true;
+
+        return false;
+    }
+
+    private bool IsIlluminatedBy(Light flashlight)
     {
         if (flashlight == null || !flashlight.enabled || !flashlight.gameObject.activeInHierarchy)
             return false;
@@ -288,7 +331,7 @@ public class MonsterMovement : MonoBehaviour
     {
         isWaiting = false;
         agent.speed = chaseSpeed;
-        agent.SetDestination(player.position);
+        agent.SetDestination(objetivo.position);
     }
 
     private void Wander()

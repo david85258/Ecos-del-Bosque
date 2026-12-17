@@ -1,7 +1,7 @@
-using TMPro;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
+// La llave esta en el inventario compartido: si la tiene cualquiera de los dos jugadores,
+// cualquiera puede abrir. Al cambiar de escena cambia para los dos (es la misma partida).
 [RequireComponent(typeof(Collider))]
 public class Puerta : MonoBehaviour
 {
@@ -12,12 +12,7 @@ public class Puerta : MonoBehaviour
     [SerializeField] private string llaveNecesaria = "Llave";
     [SerializeField] private string mensajeSinLlave = "Necesitas una llave";
 
-    private GameObject avisoInteractuar;
-    private TMP_Text textoAviso;
-    private string textoOriginal;
-    private IconoObjeto objetoJugador;
-
-    private bool jugadorDentro;
+    private readonly JugadoresEnZona zona = new JugadoresEnZona();
 
     void Reset()
     {
@@ -27,33 +22,18 @@ public class Puerta : MonoBehaviour
             colliders[0].isTrigger = true;
     }
 
-    void Start()
-    {
-        avisoInteractuar = Utils.Instance.avisoInteractuar;
-        if (avisoInteractuar)
-        {
-            avisoInteractuar.SetActive(false);
-            textoAviso = avisoInteractuar.GetComponentInChildren<TMP_Text>(true);
-            if (textoAviso)
-                textoOriginal = textoAviso.text;
-        }
-    }
-
     void Update()
     {
-        if (!jugadorDentro || Keyboard.current == null)
-            return;
-
-        if (Keyboard.current.eKey.wasPressedThisFrame)
-            Interactuar();
+        PlayerMovement jugador = zona.QuienInteractua();
+        if (jugador)
+            Interactuar(jugador);
     }
 
-    private void Interactuar()
+    private void Interactuar(PlayerMovement jugador)
     {
         if (!TieneLlave())
         {
-            if (textoAviso)
-                textoAviso.text = mensajeSinLlave;
+            jugador.MostrarAviso(true, mensajeSinLlave);
             return;
         }
 
@@ -64,7 +44,7 @@ public class Puerta : MonoBehaviour
         }
 
         CambiarEscena.Cambiar(escenaDestino);
-        objetoJugador.Quitar();
+        Inventario.Quitar();
     }
 
     private bool TieneLlave()
@@ -72,32 +52,20 @@ public class Puerta : MonoBehaviour
         if (string.IsNullOrEmpty(llaveNecesaria))
             return true;
 
-        return objetoJugador && objetoJugador.NombreObjeto == llaveNecesaria && objetoJugador.Cantidad > 0;
+        return Inventario.Tiene(llaveNecesaria);
     }
 
     private void OnTriggerEnter(Collider other)
     {
-        if (!other.GetComponent<PlayerMovement>())
-            return;
-
-        jugadorDentro = true;
-        objetoJugador = other.GetComponent<IconoObjeto>();
-
-        if (avisoInteractuar)
-            avisoInteractuar.SetActive(true);
+        PlayerMovement jugador = zona.Entrar(other);
+        if (jugador)
+            jugador.MostrarAviso(true);
     }
 
     private void OnTriggerExit(Collider other)
     {
-        if (!other.GetComponent<PlayerMovement>())
-            return;
-
-        jugadorDentro = false;
-
-        if (textoAviso)
-            textoAviso.text = textoOriginal;
-
-        if (avisoInteractuar)
-            avisoInteractuar.SetActive(false);
+        PlayerMovement jugador = zona.Salir(other);
+        if (jugador)
+            jugador.MostrarAviso(false);
     }
 }

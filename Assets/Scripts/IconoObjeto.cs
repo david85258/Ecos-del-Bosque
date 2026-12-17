@@ -5,6 +5,8 @@ using UnityEngine.UI;
 // Va en el Player. Muestra en el Canvas una imagen del objeto recogido (en un RawImage)
 // y la cantidad ("x1"). La imagen se renderiza una sola vez al coger un objeto nuevo:
 // es una captura fija, asi que no cuesta nada cada frame.
+// El inventario es compartido (Inventario): con dos jugadores, el que coge el objeto
+// renderiza la imagen y los dos la muestran en su HUD.
 public class IconoObjeto : MonoBehaviour
 {
     [Header("Canvas")]
@@ -27,52 +29,69 @@ public class IconoObjeto : MonoBehaviour
     private Light luzPreview;
     private RenderTexture texturaPreview;
 
-    public string NombreObjeto { get; private set; }
-    public int Cantidad { get; private set; }
+    public RawImage IconoUI => iconoUI;
+    public TMP_Text TextoCantidad => textoCantidad;
+
+    public string NombreObjeto => Inventario.NombreObjeto;
+    public int Cantidad => Inventario.Cantidad;
+
+    void OnEnable()
+    {
+        Inventario.Cambiado += Refrescar;
+    }
+
+    void OnDisable()
+    {
+        Inventario.Cambiado -= Refrescar;
+    }
 
     void Start()
     {
-        Ocultar();
+        Refrescar();
+    }
+
+    /// <summary>Usa otro RawImage y texto (el HUD del segundo jugador es una copia del Canvas).</summary>
+    public void CambiarUI(RawImage icono, TMP_Text texto)
+    {
+        iconoUI = icono;
+        textoCantidad = texto;
+        Refrescar();
     }
 
     public void Anadir(GameObject modelo, string nombre)
     {
-        if (Cantidad > 0 && nombre == NombreObjeto)
+        if (Inventario.Tiene(nombre))
         {
-            Cantidad++;
+            Inventario.Anadir(nombre, null);
         }
         else
         {
-            Quitar();
-            NombreObjeto = nombre;
-            Cantidad = 1;
             CrearPreview(modelo);
-        }
-
-        if (iconoUI)
-            iconoUI.gameObject.SetActive(true);
-
-        if (textoCantidad)
-        {
-            textoCantidad.text = "x" + Cantidad;
-            textoCantidad.gameObject.SetActive(true);
+            Inventario.Anadir(nombre, texturaPreview);
         }
     }
 
     public void Quitar()
     {
-        NombreObjeto = null;
-        Cantidad = 0;
-        Ocultar();
+        Inventario.Quitar();
     }
 
-    private void Ocultar()
+    // Muestra lo que haya en el inventario compartido
+    private void Refrescar()
     {
+        bool hayObjeto = Inventario.Cantidad > 0;
+
         if (iconoUI)
-            iconoUI.gameObject.SetActive(false);
+        {
+            iconoUI.texture = Inventario.Icono;
+            iconoUI.gameObject.SetActive(hayObjeto);
+        }
 
         if (textoCantidad)
-            textoCantidad.gameObject.SetActive(false);
+        {
+            textoCantidad.text = "x" + Inventario.Cantidad;
+            textoCantidad.gameObject.SetActive(hayObjeto);
+        }
     }
 
     private void CrearPreview(GameObject modelo)
@@ -154,8 +173,6 @@ public class IconoObjeto : MonoBehaviour
         luzPreview.type = LightType.Point;
         luzPreview.shadows = LightShadows.None;
         luzPreview.enabled = false;
-
-        iconoUI.texture = texturaPreview;
     }
 
     // Copia solo visual: sin colliders, rigidbodies ni el script de recoger

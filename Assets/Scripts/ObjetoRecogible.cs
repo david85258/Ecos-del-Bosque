@@ -1,8 +1,7 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
-// Va en el objeto del mundo (p.ej. la Llave). Al pulsar E dentro del trigger
-// se suma al icono del Canvas (IconoObjeto del Player) y desaparece del mundo.
+// Va en el objeto del mundo (p.ej. la Llave). Al pulsar interactuar dentro del trigger
+// se suma al inventario compartido (lo ven los dos jugadores) y desaparece del mundo.
 [RequireComponent(typeof(Collider))]
 public class ObjetoRecogible : MonoBehaviour
 {
@@ -10,8 +9,7 @@ public class ObjetoRecogible : MonoBehaviour
     [SerializeField] private GameObject modelo;
     [SerializeField] private string nombre = "Llave";
 
-    private GameObject avisoInteractuar;
-    private IconoObjeto jugador;
+    private readonly JugadoresEnZona zona = new JugadoresEnZona();
 
     void Reset()
     {
@@ -21,52 +19,37 @@ public class ObjetoRecogible : MonoBehaviour
             colliders[0].isTrigger = true;
     }
 
-    void Start()
-    {
-        avisoInteractuar = Utils.Instance.avisoInteractuar;
-        if (avisoInteractuar)
-            avisoInteractuar.SetActive(false);
-    }
-
     void Update()
     {
-        if (!jugador || Keyboard.current == null)
-            return;
-
-        if (Keyboard.current.eKey.wasPressedThisFrame)
-            Recoger();
+        PlayerMovement jugador = zona.QuienInteractua();
+        if (jugador)
+            Recoger(jugador);
     }
 
-    private void Recoger()
+    private void Recoger(PlayerMovement jugador)
     {
-        jugador.Anadir(modelo ? modelo : gameObject, nombre);
+        IconoObjeto icono = jugador.GetComponent<IconoObjeto>();
+        if (icono)
+            icono.Anadir(modelo ? modelo : gameObject, nombre);
+        else
+            Inventario.Anadir(nombre, null);
 
-        if (avisoInteractuar)
-            avisoInteractuar.SetActive(false);
+        zona.MostrarAviso(false);
 
         Destroy(gameObject);
     }
 
     private void OnTriggerEnter(Collider other)
     {
-        IconoObjeto icono = other.GetComponent<IconoObjeto>();
-        if (!icono)
-            return;
-
-        jugador = icono;
-
-        if (avisoInteractuar)
-            avisoInteractuar.SetActive(true);
+        PlayerMovement jugador = zona.Entrar(other);
+        if (jugador)
+            jugador.MostrarAviso(true);
     }
 
     private void OnTriggerExit(Collider other)
     {
-        if (!other.GetComponent<IconoObjeto>())
-            return;
-
-        jugador = null;
-
-        if (avisoInteractuar)
-            avisoInteractuar.SetActive(false);
+        PlayerMovement jugador = zona.Salir(other);
+        if (jugador)
+            jugador.MostrarAviso(false);
     }
 }
