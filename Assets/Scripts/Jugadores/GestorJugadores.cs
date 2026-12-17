@@ -8,7 +8,8 @@ using UnityEngine.InputSystem;
 /// Va en la escena Juego. Al empezar muestra un menu para elegir 1 o 2 jugadores y, con 2,
 /// pide a cada uno que mueva su raton (y pulse una tecla en su teclado) o pulse un boton de su mando.
 /// Con 2 jugadores crea el segundo copiando al primero (camara, linterna, modelo) y su HUD
-/// copiando el Canvas, y divide la pantalla. La asignacion se guarda en ControlesJugadores,
+/// copiando el Canvas, y divide la pantalla. En el modo "Jugador y monstruo" no hay jugador 2:
+/// el segundo jugador maneja al monstruo (MonsterMovement.TomarControl) con su camara en la otra mitad. La asignacion se guarda en ControlesJugadores,
 /// asi que al volver a jugar no hay que repetirla (F1 la repite durante la partida).
 /// Tambien bloquea el cursor: Esc lo suelta y un clic lo vuelve a bloquear.
 /// </summary>
@@ -23,6 +24,8 @@ public class GestorJugadores : MonoBehaviour
     [SerializeField] private Canvas hud;
     [Tooltip("Para colocar al jugador 2 al lado del 1 cuando se genera el terreno.")]
     [SerializeField] private GeneradorTerreno generadorTerreno;
+    [Tooltip("Monstruo que maneja el jugador 2 en el modo Jugador y monstruo. Si se deja vacio, se busca en la escena.")]
+    [SerializeField] private MonsterMovement monstruo;
 
     [Header("Pantalla dividida")]
     [Tooltip("Desactivado: izquierda / derecha. Activado: arriba / abajo.")]
@@ -48,6 +51,7 @@ public class GestorJugadores : MonoBehaviour
     private int jugadorAsignando;
     private IntPtr ratonAsignando;
     private int numElegido = 1;
+    private ModoJugadores modoElegido;
     private bool cursorLibre;
 
     private PlayerMovement jugador2;
@@ -82,12 +86,15 @@ public class GestorJugadores : MonoBehaviour
 
         if (!jugador1)
             jugador1 = FindAnyObjectByType<PlayerMovement>();
+        if (!monstruo)
+            monstruo = FindAnyObjectByType<MonsterMovement>();
 
         aviso1 = Utils.Instance ? Utils.Instance.avisoInteractuar : null;
         TMP_Text textoAviso = aviso1 ? aviso1.GetComponentInChildren<TMP_Text>(true) : null;
         plantillaAviso = textoAviso ? textoAviso.text : null;
 
         numElegido = ControlesJugadores.NumJugadores;
+        modoElegido = ControlesJugadores.Modo;
         ControlesJugadores.MultiplicadorTouchpad = sensibilidadTouchpad;
         CambiarEstado(Estado.Menu);
     }
@@ -109,8 +116,16 @@ public class GestorJugadores : MonoBehaviour
         switch (estado)
         {
             case Estado.Menu:
-                if (Pulsada(VKey.Digit1) || Pulsada(VKey.Numpad1) || MandoPulso(m => m.dpad.left)) numElegido = 1;
-                else if (Pulsada(VKey.Digit2) || Pulsada(VKey.Numpad2) || MandoPulso(m => m.dpad.right)) numElegido = 2;
+                // 1 / 2 eligen jugadores (2 otra vez cambia el modo); flechas o cruceta recorren
+                // 1 jugador -> 2 cooperativo -> 2 jugador y monstruo.
+                if (Pulsada(VKey.Digit1) || Pulsada(VKey.Numpad1)) numElegido = 1;
+                else if (Pulsada(VKey.Digit2) || Pulsada(VKey.Numpad2))
+                {
+                    if (numElegido == 2) CambiarModo();
+                    numElegido = 2;
+                }
+                else if (Pulsada(VKey.Left) || MandoPulso(m => m.dpad.left)) MoverOpcion(-1);
+                else if (Pulsada(VKey.Right) || MandoPulso(m => m.dpad.right)) MoverOpcion(1);
                 else if (!recien && (Pulsada(VKey.Enter) || MandoPulso(m => m.startButton) || MandoPulso(m => m.buttonSouth))) Empezar();
                 break;
 
@@ -192,6 +207,7 @@ public class GestorJugadores : MonoBehaviour
     private void Empezar()
     {
         ControlesJugadores.NumJugadores = numElegido;
+        ControlesJugadores.Modo = modoElegido;
 
         if (numElegido == 2 && !ControlesJugadores.AsignacionValida())
             ReiniciarAsignacion();
@@ -219,9 +235,26 @@ public class GestorJugadores : MonoBehaviour
         Jugar();
     }
 
+    private void MoverOpcion(int paso)
+    {
+        // 0 = 1 jugador, 1 = 2 cooperativo, 2 = jugador y monstruo
+        int opcion = numElegido == 1 ? 0 : modoElegido == ModoJugadores.Cooperativo ? 1 : 2;
+        opcion = Mathf.Clamp(opcion + paso, 0, 2);
+        numElegido = opcion == 0 ? 1 : 2;
+        if (opcion > 0)
+            modoElegido = opcion == 1 ? ModoJugadores.Cooperativo : ModoJugadores.Monstruo;
+    }
+
+    private void CambiarModo()
+    {
+        modoElegido = modoElegido == ModoJugadores.Cooperativo ? ModoJugadores.Monstruo : ModoJugadores.Cooperativo;
+    }
+
+    private bool ModoMonstruo => ControlesJugadores.JugadorMonstruo && monstruo;
+
     private void Jugar()
     {
-        if (ControlesJugadores.NumJugadores == 2)
+        if (ControlesJugadores.NumJugadores == 2 && !ModoMonstruo)
         {
             if (!jugador2)
                 CrearJugador2();
@@ -229,6 +262,15 @@ public class GestorJugadores : MonoBehaviour
         else if (jugador2)
         {
             QuitarJugador2();
+        }
+
+        // Jugador y monstruo: el jugador 2 maneja al monstruo; si no, lo lleva la IA.
+        if (monstruo)
+        {
+            if (ModoMonstruo)
+                monstruo.TomarControl(1, jugador1 ? jugador1.Camara : null);
+            else
+                monstruo.SoltarControl();
         }
 
         if (jugador1)
@@ -316,12 +358,14 @@ public class GestorJugadores : MonoBehaviour
         Physics.SyncTransforms();
     }
 
+    private bool PantallaDividida => jugador2 || ModoMonstruo;
+
     private void AplicarVistas()
     {
         var completa = new Rect(0f, 0f, 1f, 1f);
         Rect vista1 = completa, vista2 = completa;
 
-        if (jugador2)
+        if (PantallaDividida)
         {
             if (divisionHorizontal)
             {
@@ -337,6 +381,7 @@ public class GestorJugadores : MonoBehaviour
 
         if (jugador1 && jugador1.Camara) jugador1.Camara.rect = vista1;
         if (jugador2 && jugador2.Camara) jugador2.Camara.rect = vista2;
+        if (ModoMonstruo && monstruo.Camara) monstruo.Camara.rect = vista2;
         AjustarHud(hud, vista1);
         AjustarHud(hud2, vista2);
     }
@@ -479,6 +524,8 @@ public class GestorJugadores : MonoBehaviour
         CrearEstilos();
         float w = Screen.width, h = Screen.height;
         string jugador = "JUGADOR " + (jugadorAsignando + 1);
+        if (ControlesJugadores.JugadorMonstruo)
+            jugador += jugadorAsignando == 0 ? " (HUMANO)" : " (MONSTRUO)";
 
         switch (estado)
         {
@@ -501,8 +548,10 @@ public class GestorJugadores : MonoBehaviour
                 break;
 
             case Estado.Jugando:
-                if (jugador2)
+                if (PantallaDividida)
                     DibujarSeparacion(w, h);
+                if (ModoMonstruo && monstruo.Iluminado)
+                    DibujarAvisoMonstruo(w, h, "\u00a1Te iluminan! No puedes moverte");
 
                 if (cursorLibre)
                 {
@@ -526,8 +575,15 @@ public class GestorJugadores : MonoBehaviour
         GUILayout.Label("JUGADORES", estiloTitulo);
         GUILayout.Space(h * 0.03f);
 
-        GUILayout.Label("[1] [2]", estiloTexto);
+        GUILayout.Label("[1] [2] \u00b7 flechas / cruceta", estiloTexto);
         numElegido = GUILayout.Toolbar(numElegido - 1, new[] { "1 jugador", "2 jugadores" }, estiloBoton, GUILayout.Height(fila)) + 1;
+
+        if (numElegido == 2)
+        {
+            GUILayout.Space(h * 0.015f);
+            modoElegido = (ModoJugadores)GUILayout.Toolbar((int)modoElegido, new[] { "2 jugadores", "Jugador y monstruo" },
+                                                           estiloBoton, GUILayout.Height(fila));
+        }
 
         GUILayout.Space(h * 0.04f);
         if (GUILayout.Button("Jugar   [Intro / Start]", estiloBoton, GUILayout.Height(fila * 1.2f)))
@@ -540,8 +596,13 @@ public class GestorJugadores : MonoBehaviour
         }
         else
         {
-            GUILayout.Label("Pantalla dividida. Cada jugador con su teclado y rat\u00f3n (o touchpad), o con un mando.\n" +
-                            "Un solo teclado: J1 usa WASD y J2 las flechas.\nEl inventario es compartido.", estiloTexto);
+            if (modoElegido == ModoJugadores.Monstruo)
+                GUILayout.Label("Pantalla dividida. El jugador 1 intenta escapar; el jugador 2 es el monstruo y lo atrapa al tocarlo.\n" +
+                                "La linterna deja al monstruo quieto. Shift / L3: el monstruo corre.\n" +
+                                "Un solo teclado: J1 usa WASD y J2 las flechas.", estiloTexto);
+            else
+                GUILayout.Label("Pantalla dividida. Cada jugador con su teclado y rat\u00f3n (o touchpad), o con un mando.\n" +
+                                "Un solo teclado: J1 usa WASD y J2 las flechas.\nEl inventario es compartido.", estiloTexto);
             if (!Raw)
                 GUILayout.Label("(Varios ratones y teclados solo en Windows: el jugador 2 necesita un mando)", estiloTexto);
             else if (ControlesJugadores.AsignacionValida())
@@ -555,6 +616,15 @@ public class GestorJugadores : MonoBehaviour
         DibujarFondo(w, h);
         GUI.Label(new Rect(0, h * 0.3f, w, h * 0.1f), titulo, estiloTitulo);
         GUI.Label(new Rect(w * 0.1f, h * 0.42f, w * 0.8f, h * 0.4f), cuerpo, estiloTexto);
+    }
+
+    /// <summary>Texto abajo en la mitad de pantalla del monstruo.</summary>
+    private void DibujarAvisoMonstruo(float w, float h, string texto)
+    {
+        // Rect de la vista en coordenadas de GUI (y hacia abajo).
+        Rect v = monstruo.Camara ? monstruo.Camara.rect : new Rect(0f, 0f, 1f, 1f);
+        var zona = new Rect(v.x * w, (1f - v.yMax) * h, v.width * w, v.height * h);
+        GUI.Label(new Rect(zona.x, zona.yMax - h * 0.15f, zona.width, h * 0.08f), texto, estiloTexto);
     }
 
     private void DibujarSeparacion(float w, float h)
