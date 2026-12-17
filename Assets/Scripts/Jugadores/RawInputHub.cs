@@ -14,7 +14,7 @@ public static class VKey
     public const int Backspace = 0x08, Enter = 0x0D, Escape = 0x1B, Space = 0x20;
     public const int Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28;
     public const int Digit1 = 0x31, Digit2 = 0x32;
-    public const int A = 0x41, D = 0x44, E = 0x45, S = 0x53, W = 0x57;
+    public const int A = 0x41, D = 0x44, E = 0x45, F = 0x46, S = 0x53, W = 0x57;
     public const int Numpad0 = 0x60, Numpad1 = 0x61, Numpad2 = 0x62;
     public const int F1 = 0x70;
     public const int LeftShift = 0xA0, RightShift = 0xA1, LeftCtrl = 0xA2, RightCtrl = 0xA3;

@@ -13,6 +13,7 @@ public struct EntradaJugador
     public bool saltar;       // pulsado este frame
     public bool correr;       // mantenido
     public bool interactuar;  // pulsado este frame
+    public bool linterna;     // pulsado este frame
 }
 
 /// <summary>Con que juega cada jugador: teclado + raton, o un mando.</summary>
@@ -23,10 +24,10 @@ public enum TipoControl { TecladoRaton, Mando }
 /// Es estatico, asi que se mantiene al cambiar de escena (al volver a jugar no hay que reasignar).
 ///
 /// Con un jugador vale cualquier teclado, raton o mando. Con dos:
-///  - Teclado compartido: J1 usa WASD + Espacio/E/Shift izq.; J2 flechas + Ctrl der./Intro/Shift der.
+///  - Teclado compartido: J1 usa WASD + Espacio/E/Shift izq./F; J2 flechas + Ctrl der./Intro/Shift der./Retroceso.
 ///  - Dos teclados (o teclado + mando): cada uno usa el suyo con todas las teclas.
 ///  - Ratones: cada jugador el suyo (RawInputHub los distingue en Windows).
-///  - Mando: stick izq. mover, stick der. mirar, A saltar, X interactuar, L3/LT correr.
+///  - Mando: stick izq. mover, stick der. mirar, A saltar, X interactuar, L3/LT correr, Y linterna.
 /// </summary>
 public static class ControlesJugadores
 {
@@ -134,15 +135,15 @@ public static class ControlesJugadores
     public static string Ayuda(int jugador)
     {
         if (NumJugadores < 2 || !Asignados)
-            return "WASD + raton (o mando) \u00b7 Espacio saltar \u00b7 E interactuar \u00b7 Shift correr";
+            return "WASD + raton (o mando) \u00b7 Espacio saltar \u00b7 E interactuar \u00b7 Shift correr \u00b7 F linterna";
         if (controles[jugador].tipo == TipoControl.Mando)
-            return "Mando: sticks \u00b7 A saltar \u00b7 X interactuar \u00b7 L3/LT correr";
+            return "Mando: sticks \u00b7 A saltar \u00b7 X interactuar \u00b7 L3/LT correr \u00b7 Y linterna";
         string raton = UsaTouchpad(jugador) ? "touchpad" : "raton";
         switch (DistribucionDe(jugador))
         {
-            case Distribucion.Izquierda: return "WASD + " + raton + " \u00b7 Espacio saltar \u00b7 E interactuar \u00b7 Shift izq. correr";
-            case Distribucion.Derecha: return "Flechas + " + raton + " \u00b7 Ctrl der. saltar \u00b7 Intro interactuar \u00b7 Shift der. correr";
-            default: return "WASD + " + raton + " \u00b7 Espacio saltar \u00b7 E interactuar \u00b7 Shift correr";
+            case Distribucion.Izquierda: return "WASD + " + raton + " \u00b7 Espacio saltar \u00b7 E interactuar \u00b7 Shift izq. correr \u00b7 F linterna";
+            case Distribucion.Derecha: return "Flechas + " + raton + " \u00b7 Ctrl der. saltar \u00b7 Intro interactuar \u00b7 Shift der. correr \u00b7 Retroceso linterna";
+            default: return "WASD + " + raton + " \u00b7 Espacio saltar \u00b7 E interactuar \u00b7 Shift correr \u00b7 F linterna";
         }
     }
 
@@ -212,6 +213,7 @@ public static class ControlesJugadores
             e.saltar |= Pulsada(teclado, VKey.Space);
             e.interactuar |= Pulsada(teclado, VKey.E);
             e.correr |= Mantenida(teclado, VKey.LeftShift);
+            e.linterna |= Pulsada(teclado, VKey.F);
         }
         if (d != Distribucion.Izquierda)
         {
@@ -219,6 +221,9 @@ public static class ControlesJugadores
             e.saltar |= Pulsada(teclado, VKey.RightCtrl);
             e.interactuar |= Pulsada(teclado, VKey.Enter);
             e.correr |= Mantenida(teclado, VKey.RightShift);
+            // Con teclado propio (Completa) ya vale la F; Retroceso es para el J2 en teclado compartido.
+            if (d == Distribucion.Derecha)
+                e.linterna |= Pulsada(teclado, VKey.Backspace);
         }
     }
 
@@ -233,6 +238,7 @@ public static class ControlesJugadores
         e.saltar |= mando.buttonSouth.wasPressedThisFrame;
         e.interactuar |= mando.buttonWest.wasPressedThisFrame;
         e.correr |= mando.leftStickButton.isPressed || mando.leftTrigger.isPressed;
+        e.linterna |= mando.buttonNorth.wasPressedThisFrame;
     }
 
     static Vector2 Eje(IntPtr teclado, int derecha, int izquierda, int arriba, int abajo)
@@ -259,7 +265,7 @@ public static class ControlesJugadores
         { VKey.Backspace, Key.Backspace }, { VKey.Enter, Key.Enter }, { VKey.Escape, Key.Escape }, { VKey.Space, Key.Space },
         { VKey.Left, Key.LeftArrow }, { VKey.Up, Key.UpArrow }, { VKey.Right, Key.RightArrow }, { VKey.Down, Key.DownArrow },
         { VKey.Digit1, Key.Digit1 }, { VKey.Digit2, Key.Digit2 },
-        { VKey.A, Key.A }, { VKey.D, Key.D }, { VKey.E, Key.E }, { VKey.S, Key.S }, { VKey.W, Key.W },
+        { VKey.A, Key.A }, { VKey.D, Key.D }, { VKey.E, Key.E }, { VKey.F, Key.F }, { VKey.S, Key.S }, { VKey.W, Key.W },
         { VKey.Numpad0, Key.Numpad0 }, { VKey.Numpad1, Key.Numpad1 }, { VKey.Numpad2, Key.Numpad2 },
         { VKey.F1, Key.F1 },
         { VKey.LeftShift, Key.LeftShift }, { VKey.RightShift, Key.RightShift },
