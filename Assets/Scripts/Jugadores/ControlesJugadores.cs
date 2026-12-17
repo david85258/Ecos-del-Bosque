@@ -19,6 +19,9 @@ public struct EntradaJugador
 /// <summary>Con que juega cada jugador: teclado + raton, o un mando.</summary>
 public enum TipoControl { TecladoRaton, Mando }
 
+/// <summary>Con 2 jugadores: los dos humanos (cooperativo) o el jugador 2 maneja al monstruo.</summary>
+public enum ModoJugadores { Cooperativo, Monstruo }
+
 /// <summary>
 /// Numero de jugadores, que teclado/raton/mando tiene cada uno y lectura de su entrada.
 /// Es estatico, asi que se mantiene al cambiar de escena (al volver a jugar no hay que reasignar).
@@ -66,6 +69,12 @@ public static class ControlesJugadores
 
     /// <summary>Jugadores de la partida (1 o 2).</summary>
     public static int NumJugadores { get; set; } = 1;
+
+    /// <summary>Que hace el jugador 2 (solo cuenta con 2 jugadores).</summary>
+    public static ModoJugadores Modo { get; set; } = ModoJugadores.Cooperativo;
+
+    /// <summary>Si el jugador 2 maneja al monstruo.</summary>
+    public static bool JugadorMonstruo => NumJugadores == 2 && Modo == ModoJugadores.Monstruo;
 
     /// <summary>Si ya se ha dicho que dispositivos usa cada jugador (solo hace falta con 2).</summary>
     public static bool Asignados { get; private set; }

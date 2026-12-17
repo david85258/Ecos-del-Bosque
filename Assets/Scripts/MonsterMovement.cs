@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.SceneManagement;
+using UnityEngine.Rendering.Universal;
 using Unity.AI.Navigation;
 
 [RequireComponent(typeof(NavMeshAgent))]
@@ -46,6 +47,16 @@ public class MonsterMovement : MonoBehaviour
     [Tooltip("Segundos de animacion de ataque antes de cargar la pantalla de muerte (el clip dura 2.67 s).")]
     [SerializeField] private float retrasoMuerte = 1.5f;
 
+    [Header("Controlado por un jugador (modo Jugador y monstruo)")]
+    [SerializeField] private float velocidadAndarJugador = 5f;
+    [SerializeField] private float velocidadCorrerJugador = 11f;
+    [Tooltip("Altura (m) del punto al que mira la camara en tercera persona.")]
+    [SerializeField] private float alturaCamara = 2.4f;
+    [Tooltip("Distancia (m) de la camara detras del monstruo.")]
+    [SerializeField] private float distanciaCamara = 3.5f;
+    [SerializeField] private float sensibilidadMin = 0.1f;
+    [SerializeField] private float sensibilidadMax = 0.75f;
+
     private static readonly int SpeedHash = Animator.StringToHash("Speed");
     private static readonly int AttackHash = Animator.StringToHash("Attack");
 
@@ -57,6 +68,22 @@ public class MonsterMovement : MonoBehaviour
     private bool navMeshReady;
     private bool haMuerto;
     private Transform objetivo; // jugador al que persigue o ataca
+
+    // Control por un jugador
+    private int indiceJugador = -1;
+    private Camera camara;
+    private float pitchCamara = 15f;
+    private float sensibilidad;
+    private Vector3 velocidadJugador;
+
+    /// <summary>Si lo maneja un jugador en vez de la IA.</summary>
+    public bool ControladoPorJugador => indiceJugador >= 0;
+
+    /// <summary>Si una linterna lo esta parando ahora mismo.</summary>
+    public bool Iluminado { get; private set; }
+
+    /// <summary>Camara en tercera persona del jugador que lo maneja (null si nadie lo ha manejado).</summary>
+    public Camera Camara => camara;
 
     void Awake()
     {
@@ -112,7 +139,132 @@ public class MonsterMovement : MonoBehaviour
         originPosition = punto;
         isWaiting = false;
         navMeshReady = true;
-        SetNewWanderDestination();
+        if (!ControladoPorJugador)
+            SetNewWanderDestination();
+    }
+
+    // ---------------------------------------------------------------- Control por un jugador
+
+    /// <summary>
+    /// Lo pasa a manejar el jugador <paramref name="indice"/> (entrada de ControlesJugadores) con una
+    /// camara en tercera persona. La camara copia los ajustes de <paramref name="modelo"/> (la del jugador 1).
+    /// </summary>
+    public Camera TomarControl(int indice, Camera modelo)
+    {
+        indiceJugador = indice;
+        sensibilidad = Mathf.Lerp(sensibilidadMin, sensibilidadMax, Ajustes.GetSensibilidad());
+        velocidadJugador = Vector3.zero;
+        isWaiting = false;
+
+        agent.updateRotation = false;
+        if (agent.enabled && agent.isOnNavMesh)
+        {
+            agent.ResetPath();
+            agent.isStopped = false;
+        }
+
+        if (!camara)
+            CrearCamara(modelo);
+        camara.gameObject.SetActive(true);
+        ColocarCamara();
+        return camara;
+    }
+
+    /// <summary>Lo devuelve a la IA.</summary>
+    public void SoltarControl()
+    {
+        if (!ControladoPorJugador)
+            return;
+
+        indiceJugador = -1;
+        agent.updateRotation = true;
+        if (camara)
+            camara.gameObject.SetActive(false);
+        if (navMeshReady && agent.enabled && agent.isOnNavMesh)
+            SetNewWanderDestination();
+    }
+
+    private void CrearCamara(Camera modelo)
+    {
+        var objeto = new GameObject("Camara Monstruo");
+        camara = objeto.AddComponent<Camera>();
+        if (modelo)
+        {
+            camara.CopyFrom(modelo);
+            var datosModelo = modelo.GetUniversalAdditionalCameraData();
+            var datos = camara.GetUniversalAdditionalCameraData();
+            datos.renderPostProcessing = datosModelo.renderPostProcessing;
+            datos.antialiasing = datosModelo.antialiasing;
+            datos.renderShadows = datosModelo.renderShadows;
+        }
+        objeto.tag = "Untagged";
+    }
+
+    private void MoverJugador()
+    {
+        EntradaJugador entrada = ControlesJugadores.Leer(indiceJugador);
+
+        // Girar: el raton (o stick) gira al monstruo y sube/baja la camara.
+        if (Cursor.lockState == CursorLockMode.Locked)
+        {
+            transform.Rotate(Vector3.up * entrada.mirar.x * sensibilidad, Space.World);
+            pitchCamara = Mathf.Clamp(pitchCamara - entrada.mirar.y * sensibilidad, -30f, 60f);
+        }
+
+        // Atrapa al jugador en cuanto lo toca.
+        objetivo = JugadorMasCercano(out float distancia);
+        if (objetivo != null && distancia <= killRange)
+        {
+            velocidadJugador = Vector3.zero;
+            Atacar();
+            return;
+        }
+
+        // Una linterna lo deja quieto, igual que a la IA.
+        Vector3 deseada = Vector3.zero;
+        if (!Iluminado)
+        {
+            float velocidad = entrada.correr ? velocidadCorrerJugador : velocidadAndarJugador;
+            deseada = (transform.right * entrada.mover.x + transform.forward * entrada.mover.y) * velocidad;
+            deseada.y = 0f;
+        }
+
+        velocidadJugador = Vector3.MoveTowards(velocidadJugador, deseada, agent.acceleration * Time.deltaTime);
+        if (velocidadJugador.sqrMagnitude > 0.0001f)
+            agent.Move(velocidadJugador * Time.deltaTime); // Move lo mantiene sobre el NavMesh
+    }
+
+    void OnDestroy()
+    {
+        if (camara)
+            Destroy(camara.gameObject);
+    }
+
+    void LateUpdate()
+    {
+        if (ControladoPorJugador)
+            ColocarCamara();
+    }
+
+    /// <summary>Tercera persona: detras del monstruo, acercandose si hay algo en medio.</summary>
+    private void ColocarCamara()
+    {
+        if (!camara)
+            return;
+
+        Vector3 pivote = transform.position + Vector3.up * alturaCamara;
+        Quaternion rotacion = Quaternion.Euler(pitchCamara, transform.eulerAngles.y, 0f);
+        Vector3 atras = rotacion * Vector3.back;
+
+        float distancia = distanciaCamara;
+        foreach (RaycastHit hit in Physics.SphereCastAll(pivote, 0.25f, atras, distanciaCamara, obstacleMask, QueryTriggerInteraction.Ignore))
+        {
+            if (hit.transform == transform || hit.transform.IsChildOf(transform))
+                continue;
+            distancia = Mathf.Min(distancia, Mathf.Max(0.3f, hit.distance));
+        }
+
+        camara.transform.SetPositionAndRotation(pivote + atras * distancia, rotacion);
     }
 
     /// <summary>Busca un sitio del NavMesh encima de la meseta, fuera de los claros
@@ -186,7 +338,15 @@ public class MonsterMovement : MonoBehaviour
             return;
         }
 
-        if (IsIlluminatedByFlashlight())
+        Iluminado = IsIlluminatedByFlashlight();
+
+        if (ControladoPorJugador)
+        {
+            MoverJugador();
+            return;
+        }
+
+        if (Iluminado)
         {
             agent.isStopped = true;
             return;
@@ -283,7 +443,8 @@ public class MonsterMovement : MonoBehaviour
         if (animator == null)
             return;
 
-        float velocidad = agent.enabled ? agent.velocity.magnitude : 0f;
+        float velocidad = ControladoPorJugador ? velocidadJugador.magnitude
+                        : agent.enabled ? agent.velocity.magnitude : 0f;
         animator.SetFloat(SpeedHash, velocidad, suavizadoVelocidad, Time.deltaTime);
     }
 
