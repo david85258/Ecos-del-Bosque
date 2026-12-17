@@ -17,7 +17,13 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] private float sensibilidadMin = 0.1f;
     [SerializeField] private float sensibilidadMax = 0.75f;
 
+    [Header("Animacion")]
+    [Tooltip("Si se deja vacio, se busca en los hijos (el modelo).")]
     public Animator rubenAnimator;
+    [Tooltip("Suavizado del parametro Speed, para que no salte entre quieto, andar y correr.")]
+    [SerializeField] private float suavizadoVelocidad = 0.1f;
+
+    private static readonly int SpeedHash = Animator.StringToHash("Speed");
 
     private CharacterController controller;
     private float xRotation = 0f;
@@ -34,6 +40,11 @@ public class PlayerMovement : MonoBehaviour
 
         if (rubenAnimator == null)
             rubenAnimator = GetComponentInChildren<Animator>();
+
+        // Quien mueve al jugador es el CharacterController. Si el Animator aplicara
+        // el root motion de los clips, el modelo se iria separando del jugador.
+        if (rubenAnimator != null)
+            rubenAnimator.applyRootMotion = false;
     }
 
     void OnDisable()
@@ -57,33 +68,11 @@ public class PlayerMovement : MonoBehaviour
 
         if (Keyboard.current != null)
         {
-            if (Keyboard.current.wKey.isPressed) {
-                input.y += 1;
-                rubenAnimator.SetBool("isWalking", true);
-            }
-            if (Keyboard.current.sKey.isPressed) { 
-                input.y -= 1; 
-                rubenAnimator.SetBool("isWalking", true); 
-            }
-            if (Keyboard.current.dKey.isPressed) { 
-                input.x += 1;
-                rubenAnimator.SetBool("isWalking", true); 
-            }
-            if (Keyboard.current.aKey.isPressed) {
-                input.x -= 1; 
-                rubenAnimator.SetBool("isWalking", true); 
-            }
-            if (Keyboard.current.shiftKey.isPressed) {
-                speedfinal = speedfinal * 2; 
-                rubenAnimator.SetBool("isRunning", true); 
-            }
-            if (!Keyboard.current.shiftKey.isPressed) {
-                speedfinal = speed; 
-                rubenAnimator.SetBool("isRunning", false); 
-            }
-            if (!Keyboard.current.wKey.isPressed && !Keyboard.current.sKey.isPressed && !Keyboard.current.dKey.isPressed && !Keyboard.current.aKey.isPressed) {
-                rubenAnimator.SetBool("isWalking", false); 
-            }
+            if (Keyboard.current.wKey.isPressed) input.y += 1;
+            if (Keyboard.current.sKey.isPressed) input.y -= 1;
+            if (Keyboard.current.dKey.isPressed) input.x += 1;
+            if (Keyboard.current.aKey.isPressed) input.x -= 1;
+            if (Keyboard.current.shiftKey.isPressed) speedfinal = speed * 2;
 
             input = input.normalized;
             jumpPressed = Keyboard.current.spaceKey.wasPressedThisFrame;
@@ -103,6 +92,20 @@ public class PlayerMovement : MonoBehaviour
         move.y = verticalVelocity;
 
         controller.Move(move * Time.deltaTime);
+
+        ActualizarAnimacion();
+    }
+
+    /// <summary>Speed = velocidad horizontal real / velocidad de andar:
+    /// 0 quieto, 1 andando, 2 corriendo (umbrales del blend tree "Locomocion").</summary>
+    private void ActualizarAnimacion()
+    {
+        if (rubenAnimator == null || speed <= 0f)
+            return;
+
+        Vector3 velocidad = controller.velocity;
+        velocidad.y = 0f;
+        rubenAnimator.SetFloat(SpeedHash, velocidad.magnitude / speed, suavizadoVelocidad, Time.deltaTime);
     }
 
     private void HandleLook()
