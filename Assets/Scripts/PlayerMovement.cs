@@ -1,7 +1,11 @@
 
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using TMPro;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
+// La entrada (teclado/raton/mando de este jugador) la da ControlesJugadores segun Indice.
+// El cursor lo bloquea GestorJugadores (Esc lo suelta, clic lo vuelve a bloquear).
 [RequireComponent(typeof(CharacterController))]
 public class PlayerMovement : MonoBehaviour
 {
@@ -17,57 +21,76 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] private float sensibilidadMin = 0.1f;
     [SerializeField] private float sensibilidadMax = 0.75f;
 
+    private static readonly List<PlayerMovement> jugadores = new List<PlayerMovement>();
+
+    /// <summary>Jugadores activos en la escena (1 o 2).</summary>
+    public static IReadOnlyList<PlayerMovement> Jugadores => jugadores;
+
     private CharacterController controller;
     private float xRotation = 0f;
     private float verticalVelocity;
     private float mouseSensitivity;
 
-    void Start()
+    private GameObject avisoInteractuar;
+    private TMP_Text textoAviso;
+    private string textoAvisoNormal;
+
+    /// <summary>0 = jugador 1, 1 = jugador 2. Lo pone GestorJugadores.</summary>
+    public int Indice { get; set; }
+
+    public Camera Camara => playerCamera ? playerCamera.GetComponent<Camera>() : null;
+
+    /// <summary>Linterna del jugador (la luz que lleva en la camara).</summary>
+    public Light Linterna { get; private set; }
+
+    /// <summary>Entrada de este jugador en este frame.</summary>
+    public EntradaJugador Entrada => ControlesJugadores.Leer(Indice);
+
+    void Awake()
     {
         controller = GetComponent<CharacterController>();
-        mouseSensitivity = Mathf.Lerp(sensibilidadMin, sensibilidadMax, Ajustes.GetSensibilidad());
+        Linterna = GetComponentInChildren<Light>(true);
+    }
 
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
+    void OnEnable()
+    {
+        if (!jugadores.Contains(this))
+            jugadores.Add(this);
     }
 
     void OnDisable()
     {
+        jugadores.Remove(this);
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
     }
 
-    void Update()
+    void Start()
     {
-        HandleMovement();
-        HandleLook();
-        HandleCursor();
+        mouseSensitivity = Mathf.Lerp(sensibilidadMin, sensibilidadMax, Ajustes.GetSensibilidad());
+
+        if (!avisoInteractuar && Utils.Instance)
+            AsignarAviso(Utils.Instance.avisoInteractuar);
     }
 
-    private void HandleMovement()
+    void Update()
     {
-        Vector2 input = Vector2.zero;
-        bool jumpPressed = false;
-        float speedfinal = speed;
+        EntradaJugador entrada = Entrada;
+        HandleMovement(entrada);
+        HandleLook(entrada);
+    }
 
-        if (Keyboard.current != null)
-        {
-            if (Keyboard.current.wKey.isPressed) input.y += 1;
-            if (Keyboard.current.sKey.isPressed) input.y -= 1;
-            if (Keyboard.current.dKey.isPressed) input.x += 1;
-            if (Keyboard.current.aKey.isPressed) input.x -= 1;
-            if (Keyboard.current.shiftKey.isPressed) speedfinal = speedfinal * 2;
-
-            input = input.normalized;
-            jumpPressed = Keyboard.current.spaceKey.wasPressedThisFrame;
-        }
+    private void HandleMovement(EntradaJugador entrada)
+    {
+        Vector2 input = entrada.mover;
+        float speedfinal = entrada.correr ? speed * 2 : speed;
 
         bool grounded = controller.isGrounded;
 
         if (grounded && verticalVelocity < 0f)
             verticalVelocity = -2f;
 
-        if (grounded && jumpPressed)
+        if (grounded && entrada.saltar)
             verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
 
         verticalVelocity += gravity * Time.deltaTime;
@@ -78,16 +101,13 @@ public class PlayerMovement : MonoBehaviour
         controller.Move(move * Time.deltaTime);
     }
 
-    private void HandleLook()
+    private void HandleLook(EntradaJugador entrada)
     {
-        if (Mouse.current == null || !playerCamera ||
-            Cursor.lockState != CursorLockMode.Locked)
+        if (!playerCamera || Cursor.lockState != CursorLockMode.Locked)
             return;
 
-        Vector2 mouseDelta = Mouse.current.delta.ReadValue();
-
-        float mouseX = mouseDelta.x * mouseSensitivity;
-        float mouseY = mouseDelta.y * mouseSensitivity;
+        float mouseX = entrada.mirar.x * mouseSensitivity;
+        float mouseY = entrada.mirar.y * mouseSensitivity;
 
         transform.Rotate(Vector3.up * mouseX);
 
@@ -98,21 +118,33 @@ public class PlayerMovement : MonoBehaviour
             Quaternion.Euler(xRotation, 0f, 0f);
     }
 
-    private void HandleCursor()
-    {
-        if (Keyboard.current != null &&
-            Keyboard.current.escapeKey.wasPressedThisFrame)
-        {
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-        }
+    // ---------------------------------------------------------------- Aviso "Presiona E"
 
-        if (Mouse.current != null &&
-            Mouse.current.leftButton.wasPressedThisFrame &&
-            Cursor.lockState != CursorLockMode.Locked)
-        {
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
-        }
+    /// <summary>
+    /// Aviso de interactuar de este jugador (cada uno tiene el suyo en su mitad de pantalla).
+    /// En <paramref name="plantilla"/> (o en el texto actual del aviso si no se da) la "E"
+    /// se cambia por la tecla de este jugador ("E", "Intro" o "X").
+    /// </summary>
+    public void AsignarAviso(GameObject aviso, string plantilla = null)
+    {
+        avisoInteractuar = aviso;
+        textoAviso = aviso ? aviso.GetComponentInChildren<TMP_Text>(true) : null;
+
+        if (textoAviso)
+            textoAvisoNormal = Regex.Replace(plantilla ?? textoAviso.text, @"\bE\b", ControlesJugadores.TeclaInteractuar(Indice));
+
+        MostrarAviso(false);
+    }
+
+    /// <summary>Muestra u oculta el aviso. Sin texto se usa el normal ("Presiona E para interactuar").</summary>
+    public void MostrarAviso(bool visible, string texto = null)
+    {
+        if (!avisoInteractuar)
+            return;
+
+        if (textoAviso)
+            textoAviso.text = texto ?? textoAvisoNormal;
+
+        avisoInteractuar.SetActive(visible);
     }
 }
