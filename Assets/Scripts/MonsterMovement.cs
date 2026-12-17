@@ -34,7 +34,21 @@ public class MonsterMovement : MonoBehaviour
     [Tooltip("Sitios al azar que se prueban antes de rendirse.")]
     [SerializeField, Min(1)] private int intentosAparicion = 300;
 
+    [Header("Animacion")]
+    [Tooltip("Si se deja vacio, se busca en los hijos (el modelo).")]
+    [SerializeField] private Animator animator;
+    [Tooltip("Suavizado del parametro Speed, para que no salte entre andar y correr.")]
+    [SerializeField] private float suavizadoVelocidad = 0.1f;
+
+    [Header("Ataque")]
+    [Tooltip("Segundos de animacion de ataque antes de cargar la pantalla de muerte (el clip dura 2.67 s).")]
+    [SerializeField] private float retrasoMuerte = 1.5f;
+
+    private static readonly int SpeedHash = Animator.StringToHash("Speed");
+    private static readonly int AttackHash = Animator.StringToHash("Attack");
+
     private NavMeshAgent agent;
+    private float momentoMuerte;
     private Vector3 originPosition;
     private float waitTimer;
     private bool isWaiting;
@@ -45,6 +59,9 @@ public class MonsterMovement : MonoBehaviour
     {
         agent = GetComponent<NavMeshAgent>();
         agent.enabled = false;
+
+        if (animator == null)
+            animator = GetComponentInChildren<Animator>();
     }
 
     void OnEnable()
@@ -144,8 +161,27 @@ public class MonsterMovement : MonoBehaviour
 
     void Update()
     {
-        if (haMuerto || !navMeshReady || !agent.enabled || !agent.isOnNavMesh)
+        if (!navMeshReady || !agent.enabled || !agent.isOnNavMesh)
+        {
+            ActualizarAnimacion();
             return;
+        }
+
+        UpdateMovement();
+        ActualizarAnimacion();
+    }
+
+    private void UpdateMovement()
+    {
+        // Ya ha atrapado al jugador: se queda quieto mirandole mientras ataca
+        // y, cuando acaba el golpe, se pasa a la pantalla de muerte.
+        if (haMuerto)
+        {
+            MirarAlJugador();
+            if (Time.time >= momentoMuerte)
+                CargarPantallaMuerte();
+            return;
+        }
 
         if (IsIlluminatedByFlashlight())
         {
@@ -165,15 +201,9 @@ public class MonsterMovement : MonoBehaviour
 
         if (distanceToPlayer <= killRange)
         {
-            haMuerto = true;
-            agent.isStopped = true;
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-            SceneManager.LoadScene("PantallaMuerte");
-            return;
+            Atacar();
         }
-
-        if (distanceToPlayer <= detectionRange)
+        else if (distanceToPlayer <= detectionRange)
         {
             ChasePlayer();
         }
@@ -181,6 +211,49 @@ public class MonsterMovement : MonoBehaviour
         {
             Wander();
         }
+    }
+
+    private void Atacar()
+    {
+        haMuerto = true;
+        agent.isStopped = true;
+        agent.velocity = Vector3.zero;
+        momentoMuerte = Time.time + retrasoMuerte;
+
+        if (animator != null)
+            animator.SetTrigger(AttackHash);
+    }
+
+    private void CargarPantallaMuerte()
+    {
+        // Para no pedir la carga dos veces si llega otro Update antes del cambio de escena.
+        momentoMuerte = float.MaxValue;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+        SceneManager.LoadScene("PantallaMuerte");
+    }
+
+    private void MirarAlJugador()
+    {
+        if (player == null)
+            return;
+
+        Vector3 direccion = player.position - transform.position;
+        direccion.y = 0f;
+        if (direccion.sqrMagnitude < 0.0001f)
+            return;
+
+        Quaternion objetivo = Quaternion.LookRotation(direccion);
+        transform.rotation = Quaternion.RotateTowards(transform.rotation, objetivo, agent.angularSpeed * Time.deltaTime);
+    }
+
+    private void ActualizarAnimacion()
+    {
+        if (animator == null)
+            return;
+
+        float velocidad = agent.enabled ? agent.velocity.magnitude : 0f;
+        animator.SetFloat(SpeedHash, velocidad, suavizadoVelocidad, Time.deltaTime);
     }
 
     private bool IsIlluminatedByFlashlight()
