@@ -12,6 +12,11 @@ public class Puerta : MonoBehaviour
     [SerializeField] private string llaveNecesaria = "Llave";
     [SerializeField] private string mensajeSinLlave = "Necesitas una llave";
 
+    [Header("Sonido")]
+    [Tooltip("Suena al abrirla; sigue sonando en la escena siguiente.")]
+    [SerializeField] private AudioClip sonidoAbrir;
+    [SerializeField, Range(0f, 1f)] private float volumen = 1f;
+
     private readonly JugadoresEnZona zona = new JugadoresEnZona();
 
     void Reset()
@@ -43,6 +48,7 @@ public class Puerta : MonoBehaviour
             return;
         }
 
+        Sonido.Reproducir(sonidoAbrir, transform.position, volumen, sobrevivirCambioEscena: true);
         CambiarEscena.Cambiar(escenaDestino);
         Inventario.Quitar();
     }

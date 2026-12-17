@@ -100,6 +100,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Puerta
   escenaDestino: Creditos
+  llaveNecesaria: Llave
+  mensajeSinLlave: Necesitas una llave
+  sonidoAbrir: {fileID: 8300000, guid: 3e4a141fe49f3604c99ef0f13b76eafd, type: 3}
+  volumen: 1
 --- !u!1001 &1064412085157463144
 PrefabInstance:
   m_ObjectHideFlags: 0

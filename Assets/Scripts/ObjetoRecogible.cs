@@ -8,6 +8,9 @@ public class ObjetoRecogible : MonoBehaviour
     [Tooltip("Modelo que se muestra en el canvas. Si se deja vacio se usa este mismo objeto.")]
     [SerializeField] private GameObject modelo;
     [SerializeField] private string nombre = "Llave";
+    [Tooltip("Suena al recogerlo (llaves.mp3 para la llave).")]
+    [SerializeField] private AudioClip sonidoRecoger;
+    [SerializeField, Range(0f, 1f)] private float volumen = 1f;
 
     private readonly JugadoresEnZona zona = new JugadoresEnZona();
 
@@ -36,6 +39,7 @@ public class ObjetoRecogible : MonoBehaviour
 
         zona.MostrarAviso(false);
 
+        Sonido.Reproducir(sonidoRecoger, transform.position, volumen);
         Destroy(gameObject);
     }
 

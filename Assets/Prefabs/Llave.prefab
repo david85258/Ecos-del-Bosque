@@ -159,3 +159,5 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ObjetoRecogible
   modelo: {fileID: 4022245590429184528}
   nombre: Llave
+  sonidoRecoger: {fileID: 8300000, guid: eb727edd35a42694f807f3b5a97ed12e, type: 3}
+  volumen: 1

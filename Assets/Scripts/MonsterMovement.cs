@@ -46,6 +46,21 @@ public class MonsterMovement : MonoBehaviour
     [Header("Ataque")]
     [Tooltip("Segundos de animacion de ataque antes de cargar la pantalla de muerte (el clip dura 2.67 s).")]
     [SerializeField] private float retrasoMuerte = 1.5f;
+    [Tooltip("Sonido del golpe al atrapar al jugador; sigue sonando en la pantalla de muerte.")]
+    [SerializeField] private AudioClip sonidoGolpe;
+    [SerializeField, Range(0f, 1f)] private float volumenGolpe = 1f;
+    [Tooltip("Segundos desde que empieza el ataque hasta que suena el golpe.")]
+    [SerializeField, Min(0f)] private float retrasoGolpe = 0f;
+
+    [Header("Pasos")]
+    [Tooltip("Pasos del monstruo en bucle mientras se mueve (sonido 3D: se oye mas cuanto mas cerca).")]
+    [SerializeField] private AudioClip sonidoPasos;
+    [SerializeField, Range(0f, 1f)] private float volumenPasos = 1f;
+    [Tooltip("A partir de esta distancia (m) ya no se oyen.")]
+    [SerializeField, Min(1f)] private float distanciaPasos = 25f;
+    [Tooltip("Velocidad (pitch) de los pasos andando y persiguiendo.")]
+    [SerializeField] private float tonoPasosAndando = 0.9f;
+    [SerializeField] private float tonoPasosPersiguiendo = 1.3f;
 
     [Header("Controlado por un jugador (modo Jugador y monstruo)")]
     [SerializeField] private float velocidadAndarJugador = 5f;
@@ -68,6 +83,7 @@ public class MonsterMovement : MonoBehaviour
     private bool navMeshReady;
     private bool haMuerto;
     private Transform objetivo; // jugador al que persigue o ataca
+    private AudioSource fuentePasos;
 
     // Control por un jugador
     private int indiceJugador = -1;
@@ -92,6 +108,12 @@ public class MonsterMovement : MonoBehaviour
 
         if (animator == null)
             animator = GetComponentInChildren<Animator>();
+
+        fuentePasos = Sonido.CrearFuente(gameObject, true);
+        fuentePasos.clip = sonidoPasos;
+        fuentePasos.loop = true;
+        fuentePasos.minDistance = 3f;
+        fuentePasos.maxDistance = distanciaPasos;
     }
 
     void OnEnable()
@@ -324,6 +346,50 @@ public class MonsterMovement : MonoBehaviour
 
         UpdateMovement();
         ActualizarAnimacion();
+        ActualizarPasos();
+    }
+
+    /// <summary>Los pasos suenan mientras se mueve; persiguiendo (o corriendo, si lo lleva
+    /// un jugador), mas rapidos.</summary>
+    private void ActualizarPasos()
+    {
+        if (fuentePasos == null || sonidoPasos == null)
+            return;
+
+        // Controlado por un jugador se mueve con agent.Move, que no cambia agent.velocity.
+        float velocidad, lento, rapido;
+        bool parado;
+        if (ControladoPorJugador)
+        {
+            velocidad = velocidadJugador.magnitude;
+            lento = velocidadAndarJugador;
+            rapido = velocidadCorrerJugador;
+            parado = false;
+        }
+        else
+        {
+            velocidad = agent.velocity.magnitude;
+            lento = wanderSpeed;
+            rapido = chaseSpeed;
+            parado = agent.isStopped;
+        }
+
+        bool andando = !haMuerto && !parado && velocidad > 0.3f;
+
+        if (andando)
+        {
+            float t = Mathf.InverseLerp(lento, rapido, velocidad);
+            fuentePasos.pitch = Mathf.Lerp(tonoPasosAndando, tonoPasosPersiguiendo, t);
+            fuentePasos.volume = volumenPasos * Ajustes.GetVolumen();
+            if (!fuentePasos.isPlaying)
+                fuentePasos.UnPause();
+            if (!fuentePasos.isPlaying)
+                fuentePasos.Play();
+        }
+        else if (fuentePasos.isPlaying)
+        {
+            fuentePasos.Pause();
+        }
     }
 
     private void UpdateMovement()
@@ -384,6 +450,9 @@ public class MonsterMovement : MonoBehaviour
 
         if (animator != null)
             animator.SetTrigger(AttackHash);
+
+        Sonido.Reproducir(sonidoGolpe, transform.position, volumenGolpe,
+                          sobrevivirCambioEscena: true, retraso: retrasoGolpe);
     }
 
     private void CargarPantallaMuerte()
