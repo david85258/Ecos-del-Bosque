@@ -17,6 +17,8 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] private float sensibilidadMin = 0.1f;
     [SerializeField] private float sensibilidadMax = 0.75f;
 
+    public Animator rubenAnimator;
+
     private CharacterController controller;
     private float xRotation = 0f;
     private float verticalVelocity;
@@ -29,6 +31,9 @@ public class PlayerMovement : MonoBehaviour
 
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
+
+        if (rubenAnimator == null)
+            rubenAnimator = GetComponentInChildren<Animator>();
     }
 
     void OnDisable()
@@ -52,11 +57,33 @@ public class PlayerMovement : MonoBehaviour
 
         if (Keyboard.current != null)
         {
-            if (Keyboard.current.wKey.isPressed) input.y += 1;
-            if (Keyboard.current.sKey.isPressed) input.y -= 1;
-            if (Keyboard.current.dKey.isPressed) input.x += 1;
-            if (Keyboard.current.aKey.isPressed) input.x -= 1;
-            if (Keyboard.current.shiftKey.isPressed) speedfinal = speedfinal * 2;
+            if (Keyboard.current.wKey.isPressed) {
+                input.y += 1;
+                rubenAnimator.SetBool("isWalking", true);
+            }
+            if (Keyboard.current.sKey.isPressed) { 
+                input.y -= 1; 
+                rubenAnimator.SetBool("isWalking", true); 
+            }
+            if (Keyboard.current.dKey.isPressed) { 
+                input.x += 1;
+                rubenAnimator.SetBool("isWalking", true); 
+            }
+            if (Keyboard.current.aKey.isPressed) {
+                input.x -= 1; 
+                rubenAnimator.SetBool("isWalking", true); 
+            }
+            if (Keyboard.current.shiftKey.isPressed) {
+                speedfinal = speedfinal * 2; 
+                rubenAnimator.SetBool("isRunning", true); 
+            }
+            if (!Keyboard.current.shiftKey.isPressed) {
+                speedfinal = speed; 
+                rubenAnimator.SetBool("isRunning", false); 
+            }
+            if (!Keyboard.current.wKey.isPressed && !Keyboard.current.sKey.isPressed && !Keyboard.current.dKey.isPressed && !Keyboard.current.aKey.isPressed) {
+                rubenAnimator.SetBool("isWalking", false); 
+            }
 
             input = input.normalized;
             jumpPressed = Keyboard.current.spaceKey.wasPressedThisFrame;
