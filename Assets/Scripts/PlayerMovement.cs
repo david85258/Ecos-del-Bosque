@@ -39,6 +39,13 @@ public class PlayerMovement : MonoBehaviour
     private float verticalVelocity;
     private float mouseSensitivity;
 
+    // Empuje externo (corrientes de aire del acantilado). Lo pide otro script cada frame con Empujar().
+    private bool empujado;
+    private Vector3 empujeObjetivo;
+    private float empujeControl = 1f;
+    private float empujeAceleracion;
+    private Vector3 empujeHorizontal; // velocidad horizontal actual del empuje (suavizada)
+
     private GameObject avisoInteractuar;
     private TMP_Text textoAviso;
     private string textoAvisoNormal;
@@ -106,17 +113,48 @@ public class PlayerMovement : MonoBehaviour
         if (grounded && verticalVelocity < 0f)
             verticalVelocity = -2f;
 
-        if (grounded && entrada.saltar)
+        if (grounded && entrada.saltar && !empujado)
             verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
 
-        verticalVelocity += gravity * Time.deltaTime;
+        // Con empuje, la velocidad vertical se acerca poco a poco a la que pide el empuje
+        // (en vez de la gravedad) y el empuje horizontal se suaviza igual.
+        Vector3 horizontalObjetivo = Vector3.zero;
+        if (empujado)
+        {
+            verticalVelocity = Mathf.MoveTowards(verticalVelocity, empujeObjetivo.y, empujeAceleracion * Time.deltaTime);
+            horizontalObjetivo = new Vector3(empujeObjetivo.x, 0f, empujeObjetivo.z);
+        }
+        else
+        {
+            verticalVelocity += gravity * Time.deltaTime;
+        }
 
-        Vector3 move = (transform.right * input.x + transform.forward * input.y) * speedfinal;
+        // Al soltar, el empuje horizontal se frena suave (si no hubo empuje nunca, sigue en cero).
+        float frenado = empujado ? empujeAceleracion : Mathf.Max(empujeAceleracion, 4f);
+        empujeHorizontal = Vector3.MoveTowards(empujeHorizontal, horizontalObjetivo, frenado * Time.deltaTime);
+
+        float control = empujado ? empujeControl : 1f;
+        Vector3 move = (transform.right * input.x + transform.forward * input.y) * speedfinal * control + empujeHorizontal;
         move.y = verticalVelocity;
 
         controller.Move(move * Time.deltaTime);
+        empujado = false;
 
         ActualizarAnimacion();
+    }
+
+    /// <summary>
+    /// Empuja al jugador este frame (hay que llamarlo cada frame mientras dure).
+    /// Mientras se empuja no hay gravedad: la velocidad del jugador se acerca a
+    /// <paramref name="velocidad"/> con esa <paramref name="aceleracion"/> (m/s2).
+    /// <paramref name="control"/> = cuanto cuenta lo que pulsa el jugador (0 nada, 1 normal).
+    /// </summary>
+    public void Empujar(Vector3 velocidad, float aceleracion, float control)
+    {
+        empujado = true;
+        empujeObjetivo = velocidad;
+        empujeAceleracion = Mathf.Max(0.01f, aceleracion);
+        empujeControl = Mathf.Clamp01(control);
     }
 
     /// <summary>Speed = velocidad horizontal real / velocidad de andar:
