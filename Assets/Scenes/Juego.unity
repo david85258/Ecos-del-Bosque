@@ -630,6 +630,7 @@ GameObject:
   - component: {fileID: 905949353}
   - component: {fileID: 905949354}
   - component: {fileID: 905949355}
+  - component: {fileID: 905949356}
   m_Layer: 0
   m_Name: GeneradorTerreno
   m_TagString: Untagged
@@ -1036,6 +1037,26 @@ MonoBehaviour:
   margenAplanado: 2
   transicion: 6
   intentos: 300
+--- !u!114 &905949356
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 905949350}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7e3f862a91134d34d86c3bb6484af396, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CorrientesAcantilado
+  terreno: {fileID: 0}
+  margenCaida: 1
+  velocidadSubida: 7
+  velocidadRetroceso: 5
+  aceleracion: 18
+  alturaSobreBorde: 2.5
+  controlJugador: 0.25
+  tiempoMaximo: 15
 --- !u!1 &914353913
 GameObject:
   m_ObjectHideFlags: 0
@@ -1175,6 +1196,8 @@ MonoBehaviour:
   divisionHorizontal: 0
   separacionJugador2: 1.5
   umbralRaton: 80
+  sensibilidadTouchpad: 1
+  mantenerTouchpadActivo: 1
 --- !u!4 &940224368
 Transform:
   m_ObjectHideFlags: 0
@@ -1803,6 +1826,20 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1586464652
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1118797932}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 183e2d0745e7d1042aa465d98af2a4ef, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::OcultarCuerpoPropio
+  camaraPropia: {fileID: 2069777019}
+  modelo: {fileID: 2124568701}
 --- !u!1 &1785782911
 GameObject:
   m_ObjectHideFlags: 0
@@ -2229,20 +2266,6 @@ Animator:
   m_CorrespondingSourceObject: {fileID: 4829240191695952189, guid: c2191c6a07b7dae42876b257266c6c0e, type: 3}
   m_PrefabInstance: {fileID: 2124568700}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &1586464652
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1118797932}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 183e2d0745e7d1042aa465d98af2a4ef, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OcultarCuerpoPropio
-  camaraPropia: {fileID: 2069777019}
-  modelo: {fileID: 2124568701}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
