@@ -21,6 +21,14 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] private float sensibilidadMin = 0.1f;
     [SerializeField] private float sensibilidadMax = 0.75f;
 
+    [Header("Animacion")]
+    [Tooltip("Si se deja vacio, se busca en los hijos (el modelo).")]
+    public Animator rubenAnimator;
+    [Tooltip("Suavizado del parametro Speed, para que no salte entre quieto, andar y correr.")]
+    [SerializeField] private float suavizadoVelocidad = 0.1f;
+
+    private static readonly int SpeedHash = Animator.StringToHash("Speed");
+
     private static readonly List<PlayerMovement> jugadores = new List<PlayerMovement>();
 
     /// <summary>Jugadores activos en la escena (1 o 2).</summary>
@@ -50,6 +58,14 @@ public class PlayerMovement : MonoBehaviour
     {
         controller = GetComponent<CharacterController>();
         Linterna = GetComponentInChildren<Light>(true);
+
+        if (rubenAnimator == null)
+            rubenAnimator = GetComponentInChildren<Animator>();
+
+        // Quien mueve al jugador es el CharacterController. Si el Animator aplicara
+        // el root motion de los clips, el modelo se iria separando del jugador.
+        if (rubenAnimator != null)
+            rubenAnimator.applyRootMotion = false;
     }
 
     void OnEnable()
@@ -99,6 +115,20 @@ public class PlayerMovement : MonoBehaviour
         move.y = verticalVelocity;
 
         controller.Move(move * Time.deltaTime);
+
+        ActualizarAnimacion();
+    }
+
+    /// <summary>Speed = velocidad horizontal real / velocidad de andar:
+    /// 0 quieto, 1 andando, 2 corriendo (umbrales del blend tree "Locomocion").</summary>
+    private void ActualizarAnimacion()
+    {
+        if (rubenAnimator == null || speed <= 0f)
+            return;
+
+        Vector3 velocidad = controller.velocity;
+        velocidad.y = 0f;
+        rubenAnimator.SetFloat(SpeedHash, velocidad.magnitude / speed, suavizadoVelocidad, Time.deltaTime);
     }
 
     private void HandleLook(EntradaJugador entrada)
